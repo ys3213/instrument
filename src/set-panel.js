@@ -1,4 +1,4 @@
-import { worlds } from './worlds.js'
+import { worlds, orchestration } from './worlds.js'
 import { compose, fingerprint, styles } from './arrangements.js'
 import { sense } from './scene.js'
 
@@ -8,7 +8,7 @@ const colorNames = ['紅','橙','黃','黃綠','綠','青綠','青','天藍','�
 const effects = ['filter','drive','delay','reverb','shimmer','riser']
 
 export function setPanel(getInstrument) {
-  let chosen, current, state
+  let chosen, current, state, beforeDemo
   const meters = {}
   const choice = el('styles')
   const timbre = el('world')
@@ -18,6 +18,7 @@ export function setPanel(getInstrument) {
     choice.add(new Option(style.name, id))
   }
   function generate(forced) {
+    beforeDemo=undefined
     const engine = getInstrument()
     chosen = compose(state, forced, engine?.song ?? chosen, timbre.value || undefined)
     engine?.select(chosen)
@@ -77,6 +78,22 @@ export function setPanel(getInstrument) {
 
   return {
     update,
+    // 同調、同和弦、同旋律，在下一小節更換編制。手選音色或律動時保留演奏者的設定。
+    preset(world) {
+      if (choice.disabled || choice.value || timbre.value) return
+      const engine=getInstrument()
+      if (world) {
+        beforeDemo ??= engine?.song ?? chosen ?? compose(state)
+        const id=worlds[world].groove
+        chosen={...beforeDemo,...styles[id],id,...orchestration(world),lockedWorld:world,demo:world}
+      } else {
+        if (!beforeDemo) return
+        chosen=beforeDemo
+        beforeDemo=undefined
+      }
+      engine?.select(chosen)
+      show()
+    },
     lock(value) { choice.disabled = timbre.disabled = value },
     begin(heart, body, image) {
       state = sense(heart, body, image)
@@ -91,7 +108,7 @@ export function setPanel(getInstrument) {
     reset() {
       this.lock(false)
       choice.value = timbre.value = ''
-      chosen = undefined
+      chosen = beforeDemo = undefined
     },
   }
 }

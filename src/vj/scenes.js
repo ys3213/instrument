@@ -22,7 +22,7 @@ vec3 scene(vec2 uv){
   float t=time*.17;
   vec3 target=vec3(1.4*sin(t*.79),.02,time*.19);
   vec3 eye=target+vec3(2.05*cos(t),2.26+.38*sin(t*1.37)+.33*breath,2.05*sin(t));
-  vec3 ray=camera(eye,target,.24*sin(.87*t)+.17)*normalize(vec3(s,1.04+nearby*.19));
+  vec3 ray=camera(eye,target,.24*sin(.87*t)+.17)*normalize(vec3(s,.97+nearby*.38));
   float d=.48, beforeD=d;
   for(int i=0;i<52;i++){
     vec3 pos=eye+ray*d;
@@ -55,7 +55,7 @@ vec3 scene(vec2 uv) {
   float t=time*.26;
   vec3 eye=vec3(1.18*sin(t),.52*cos(1.39*t)-.12,travel*.94);
   vec3 aim=eye+vec3(1.86*cos(t*.81),.67*sin(t*.6),5.);
-  vec3 ray=camera(eye,aim,.18*sin(t*.7)+.1)*normalize(vec3(s,.83));
+  vec3 ray=camera(eye,aim,.18*sin(t*.7)+.1)*normalize(vec3(s,.72+.32*nearby));
   vec3 col=vec3(.003);
   for(int i=0;i<26;i++){
     float z=(floor(eye.z/1.76)+float(i+1))*1.76;
@@ -115,7 +115,7 @@ vec3 scene(vec2 uv){
   vec2 p=(uv-.5)*vec2(aspect,1.);
   float t=time*.24;
   vec3 eye=vec3(.75*cos(t),1.6+.23*breath,.7*sin(t));
-  vec3 ray=camera(eye,vec3(0),.18*sin(t))*normalize(vec3(p,.96));
+  vec3 ray=camera(eye,vec3(0),.18*sin(t))*normalize(vec3(p,.79+.36*nearby));
   vec2 q=(eye-ray*eye.y/ray.y).xz+vec2(.2*sin(t),.37*cos(t*.77));
   float m=6.+harmony.y/62., n=3.+harmony.w/175.;
   float h=plate(q,m,n);

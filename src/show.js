@@ -60,7 +60,7 @@ export function createShow() {
         postureSpread:body.postureSpread, breathPhase:body.breathPhase, proximity:body.proximity,
         swingImpulse:body.swingImpulse, blinkPulse:body.blinkPulse,
         wardrobeHue:scene.wardrobeHue, wardrobeSaturation:scene.wardrobeSaturation, warmth:scene.warmth,
-        shot:Number(document.getElementById('shot').value), world:song?.world, seed:song?.seed,
+        shot:Number(document.getElementById('shot').value), world:song?.world, demo:song?.demo, seed:song?.seed,
         bar:engine?.bar, bpm:engine?.clock.bpm, chord:song?.chords[engine.chordIndex],
         ambientLight:scene.ambientLight, hrVolatility:heart.hrVolatility,
         riser:engine?.fx.riser, id:song?.id, mode:song?.mode,

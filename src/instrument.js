@@ -26,7 +26,7 @@ export async function createInstrument(ctx, onBeat, volume = .6, first = compose
   function rise(t, slice) {
     if (!rack.fill(t, slice)) return
     riseNotes(song.chords[position]).forEach((note, i) => {
-      const event = { voice: 'harp', note, gain: .15 + .022 * i, length: 2.2 }
+      const event = { voice: 'harp', accent: true, note, gain: .15 + .022 * i, length: 2.2 }
       voices.play(event, t + slice * i * .52, slice, song.id, .95)
     })
   }

@@ -3,7 +3,7 @@ const openings = { analog:2, crystal:4, choir:1, rhodes:3, micro:6, bowed:5 }
 
 export function createDirector(){
   let shot=1, previous=1, start=-10, duration=1, lastBar=0, next=8
-  let bag=[], seed, manual=0, lastAction=-10, rising=false, heated=false
+  let bag=[], seed, demo, manual=0, lastAction=-10, rising=false, heated=false
   function cut(to,t,bar,seconds){
     if (shot!==to) {
       previous=shot
@@ -33,7 +33,7 @@ export function createDirector(){
     if (action) lastAction=t
     if(lock){
       if(lock!==manual) cut(lock,t,bar,.85)
-    } else if(manual || data.seed!==seed || bar<lastBar){
+    } else if(manual || data.seed!==seed || data.demo!==demo || bar<lastBar){
       bag=[]
       cut(openings[data.world] ?? pick(data),t,bar,1.65)
     } else if (action || bar>=next) {
@@ -41,6 +41,7 @@ export function createDirector(){
     }
     manual=lock
     seed=data.seed
+    demo=data.demo
     lastBar=bar
     const x=Math.min(1,Math.max(0,(t-start)/duration))
     return {shot, previous, mix:x*x*(3-2*x), shift:Math.max(Math.sin(Math.PI*x)*.84, data.riser??0, Math.max(0,1-(t-lastAction)/.95)) }

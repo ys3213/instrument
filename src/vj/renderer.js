@@ -127,7 +127,8 @@ export function createRenderer(canvas) {
     }
     resize()
     const {low=0,mid=0,high=0,rms=0,breathPhase=.5,motionEnergy=0,proximity=.5}=data
-    u.time+=dt*(.72+.84*rms+.4*motionEnergy+(data.hr ?? 85)/350)
+    u.time+=dt*(.72+.84*rms+.4*motionEnergy+(data.hr ?? 85)/350)*(.81+.38*breathPhase)
+    u.spread=data.postureSpread ?? .42
     u.dt=dt
     u.sound=[low,mid,high,rms]
     u.spectrum=data.spectrum ?? silence

@@ -8,15 +8,18 @@ const clamp = v => Math.min(1, Math.max(0, v))
 export function fxTargets(style, motion, breath, near, heat, world) {
   const drift = world === 'bowed'
   const dark = style === 'nocturne'
-  const distant = 1 - near
+  const { wet, close } = space(near)
+  const distant = 1 - close
+  const middle = 4 * close * distant
   return {
-    filter: clamp(.13 + .41 * breath + .27 * motion + .12 * near + .07 * heat + (dark ? .083 : .035)),
+    filter: clamp(.13 + .87*close + distant*(.24*breath + .11*motion + .05*heat + (dark ? .04 : 0))),
+    close,
     drive: .025 + .185 * heat + (world === 'micro' ? .115 : 0),
     chorus: (drift ? .45 : .085) + motion * .19,
     tremolo: .05 + breath * (world === 'choir' ? .49 : .22),
     delay: (world === 'rhodes' || world === 'crystal' ? .26 : drift ? .21 : .075) + motion * .155,
-    reverb: clamp(space(near).wet + (drift ? .12 : 0) + .12 * (breath - .5)),
-    shimmer: (drift ? .17 : .008) + distant ** 2 * (drift ? .51 : .21),
+    reverb: wet + middle*((drift ? .065 : 0) + .10*(breath-.5)),
+    shimmer: distant ** 1.6 * (drift ? .65 : .39),
   }
 }
 
@@ -29,10 +32,15 @@ export function createRack(ctx, output, volume) {
     return g
   }
   const music = gain(1), bass = gain(1), drums = gain(1)
+  // 動作聲部共用滾降，再進入與主題相同的延遲、殘響和側鏈。
+  const accent = ctx.createBiquadFilter()
+  accent.frequency.value = 7100
+  accent.Q.value = -3
+  accent.connect(music)
   const spring = gain(1), tank = ctx.createConvolver(), springReturn = gain(.29)
   tank.buffer = springImpulse(ctx)
-  spring.connect(tank).connect(springReturn).connect(music)
-  spring.connect(music)
+  spring.connect(tank).connect(springReturn).connect(accent)
+  spring.connect(accent)
   const dry = gain(.84), wet = gain(.36), shine = gain(.04), pump = gain(1)
   const filter = ctx.createBiquadFilter()
   const drive = new Distortion({ context, distortion: .13, wet: .04, oversample: '2x' })
@@ -41,7 +49,18 @@ export function createRack(ctx, output, volume) {
   const delay = new PingPongDelay({ context, delayTime: .375, feedback: .27, wet: .12 })
   const octave = new PitchShift({ context, pitch: 12, windowSize: .12, feedback: 0, wet: 1 })
   const room = ctx.createConvolver()
-  room.buffer = roomImpulse(ctx)
+  room.buffer = roomImpulse(ctx,1.25,2.6)
+  const hall = ctx.createConvolver()
+  hall.buffer = roomImpulse(ctx,5.6,2.3)
+  const small = gain(.5), large = gain(.5)
+  // 固定兩組脈衝響應交叉淡化，改變距離時不重建卷積。
+  const warmth = ctx.createBiquadFilter()
+  warmth.type = 'peaking'
+  warmth.frequency.value = 285
+  warmth.Q.value = .77
+  const mono = gain(0), wide = gain(1)
+  mono.channelCount = 1
+  mono.channelCountMode = 'explicit'
   const highpass = ctx.createBiquadFilter()
   highpass.type = 'highpass'
   highpass.frequency.value = 210
@@ -55,7 +74,10 @@ export function createRack(ctx, output, volume) {
   octave.connect(shine)
   highpass.connect(room)
   shine.connect(room)
-  room.connect(wet)
+  highpass.connect(hall)
+  shine.connect(hall)
+  room.connect(small).connect(wet)
+  hall.connect(large).connect(wet)
   dry.connect(pump)
   wet.connect(pump)
 
@@ -65,12 +87,14 @@ export function createRack(ctx, output, volume) {
   sweep.type = 'highpass'
   sweep.frequency.value = 280
   const tail = new PingPongDelay({ context, delayTime: .375, feedback: .34, wet: 1 })
-  pump.connect(mix)
+  pump.connect(warmth)
+  warmth.connect(mono).connect(mix)
+  warmth.connect(wide).connect(mix)
   drums.connect(mix)
   bass.connect(mix)
   music.connect(sweep).connect(send)
   connect(send, tail)
-  tail.connect(mix)
+  tail.connect(pump)
   const eq = new EQ3({ context, low: .6, mid: -.8, high: -.6, lowFrequency: 190, highFrequency: 3900 })
   const compressor = new Compressor({ context, threshold: -16, ratio: 2.5, attack: .018, release: .19, knee: 12 })
   const limiter = new Limiter({ context, threshold: -3 })
@@ -94,9 +118,15 @@ export function createRack(ctx, output, volume) {
   function adjust(fx, bpm) {
     const t = ctx.currentTime
     targets = fx
-    filter.frequency.setTargetAtTime(730 + 13300 * fx.filter ** 1.6, t, .07)
-    dry.gain.setTargetAtTime(1 - .64 * fx.reverb, t, .07)
-    wet.gain.setTargetAtTime(.95 * fx.reverb, t, .08)
+    filter.frequency.setTargetAtTime(Math.min(ctx.sampleRate*.48, 900 + 19100 * fx.filter ** 1.8), t, .07)
+    const norm = Math.hypot(1-fx.reverb,fx.reverb)
+    dry.gain.setTargetAtTime((1-fx.reverb)/norm, t, .07)
+    wet.gain.setTargetAtTime(fx.reverb/norm, t, .08)
+    small.gain.setTargetAtTime(Math.sin(fx.close*Math.PI/2),t,.12)
+    large.gain.setTargetAtTime(Math.cos(fx.close*Math.PI/2),t,.12)
+    mono.gain.setTargetAtTime(.58*fx.close,t,.085)
+    wide.gain.setTargetAtTime(1-.58*fx.close,t,.085)
+    warmth.gain.setTargetAtTime(1.8*fx.close,t,.1)
     shine.gain.setTargetAtTime(fx.shimmer, t, .11)
     for (const [unit, value] of [[drive, fx.drive], [chorus, fx.chorus], [tremolo, fx.tremolo], [delay, fx.delay]]) {
       unit.wet.setTargetAtTime(value, t, .09)
@@ -110,7 +140,7 @@ export function createRack(ctx, output, volume) {
   }
 
   function duck(t, beat, style) {
-    const depth = { euphoria: .68, voltage: .54, kinetic: .38, drift: .24, nocturne: .27, deep: .48 }[style]
+    const depth = { euphoria: .36, voltage: .31, kinetic: .23, drift: .14, nocturne: .16, deep: .26 }[style]
     pump.gain.setValueAtTime(1, t)
     pump.gain.linearRampToValueAtTime(1 - depth, t + .011)
     pump.gain.exponentialRampToValueAtTime(1, t + beat * .68)
@@ -132,7 +162,7 @@ export function createRack(ctx, output, volume) {
   }
 
   return {
-    music, bass, drums, spring, analyser, adjust, duck, fill,
+    music, bass, drums, accent, spring, analyser, adjust, duck, fill,
     state: () => ({ ...targets, riser: ctx.currentTime >= fillStart && ctx.currentTime < fillEnd ? 1 - (ctx.currentTime - fillStart) / (fillEnd - fillStart) : 0 }),
     volume: value => level.gain.setTargetAtTime(clamp(value), ctx.currentTime, .015),
     fadeOut() {

@@ -16,7 +16,7 @@ export function modal(ctx,out,note,t,life,amp,width,water=false) {
     src.detune.setValueAtTime(water ? -20+i*6 : 4,t)
     src.detune.linearRampToValueAtTime(0,t+(water ? .41 : .027))
     env.gain.setValueAtTime(0,t)
-    env.gain.linearRampToValueAtTime(amp*weight,t+(water ? .14 : .003))
+    env.gain.linearRampToValueAtTime(amp*weight,t+(water ? .16 : .023))
     env.gain.exponentialRampToValueAtTime(.00001,stop)
     src.connect(env).connect(pan).connect(out)
     src.start(t)

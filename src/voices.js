@@ -5,11 +5,11 @@ const hz = note => 440 * 2 ** ((note - 69) / 12)
 
 // 每個音疊三個稍微錯開的波形，包絡先打開濾波再收回。
 // 低音集中在中央，和聲左右展開，失去取樣的聲部也有完整起音、延音和尾音。
-function analog(ctx, out, kind, pitch, time, life, gain, width, acid = false) {
+function analog(ctx, out, kind, pitch, time, life, gain, width, acid = false, soft = false) {
   const bass = kind === 'bass'
   const pad = kind === 'pad'
   const pluck = kind === 'arp' || kind === 'harp'
-  const attack = Math.min(life * .3, pad ? .38 : .008)
+  const attack = Math.min(life * .3, pad ? .38 : .008) + (soft ? .020 : 0)
   const release = pad ? 1.28 : bass ? .075 : .36
   const stop = time + life + release
   const level = ctx.createGain()
@@ -40,13 +40,13 @@ function analog(ctx, out, kind, pitch, time, life, gain, width, acid = false) {
   }
 }
 
-function fallbackDrum(ctx, out, noise, name, t, gain) {
+function fallbackDrum(ctx, out, noise, name, t, gain, soft = false) {
   const kick = name === 'kick' || name === 'heavy'
   const snare = ['snare','skin','rim','clap','palm'].includes(name)
   const envelope = ctx.createGain()
   const stop = t + (kick ? .46 : snare ? .26 : .14)
   envelope.gain.setValueAtTime(0, t)
-  envelope.gain.linearRampToValueAtTime(gain * .82, t + .004)
+  envelope.gain.linearRampToValueAtTime(gain * .82, t + (soft ? .024 : .004))
   envelope.gain.exponentialRampToValueAtTime(.00001, stop)
   envelope.connect(out)
   const src = ctx.createBufferSource()
@@ -83,29 +83,31 @@ export function createVoices(ctx, rack, samples) {
   const blink = brushedAir(ctx, rack.music, noise)
 
   let breath=.5
-  function play({ voice, note, gain, length }, t, sixteenth, style, spread, world) {
+  function play({ voice, note, gain, length, accent }, t, sixteenth, style, spread, world) {
     const duration = length * sixteenth
     const width = .26 + spread * .69
-    const synth=(kind,amount,pitch=note)=>analog(ctx,rack.music,kind,pitch,t,duration,gain*amount,width)
+    const soft=accent || ['arp','water','mallet','lift','reply','pluck','tine','tick'].includes(voice)
+    const out=soft ? rack.accent : rack.music
+    const synth=(kind,amount,pitch=note)=>analog(ctx,out,kind,pitch,t,duration,gain*amount,width,false,soft)
     if (voice==='mallet' || voice==='water') {
-      modal(ctx,rack.music,note,t,duration,gain,width,voice==='water')
-      if(voice==='mallet') samples.play('harp',note,t,.09,.075,2900)
+      modal(ctx,rack.accent,note,t,duration,gain,width,voice==='water')
+      if(voice==='mallet') samples.play('harp',note,t,.09,.075,2900,rack.accent)
     } else if (voice==='vowel' || voice==='airChord' || voice==='cantus') {
       vowel(ctx,rack.music,note,t,duration,gain*(voice==='cantus' ? .59 : 1),width,breath)
     } else if (voice==='brass' || voice==='lift') {
       synth('brass',.75)
-      samples.play('ep',note,t,duration,gain*.56,5100)
+      samples.play('ep',note,t,duration,gain*.56,5100,soft ? out : null)
     } else if (voice==='breathKeys') {
       samples.play('harp',note,t,duration,gain*.65,2500) || synth('harp',.38)
     } else if (voice==='tick') {
-      fallbackDrum(ctx,rack.spring,noise,'hat',t,gain*1.45)
+      fallbackDrum(ctx,rack.spring,noise,'hat',t,gain*1.45,true)
       modal(ctx,rack.spring,note,t,.043,gain*.71,width)
     } else if (voice==='reply' || voice==='pluck') {
       synth('arp',voice==='reply' ? .52 : .39)
       modal(ctx,rack.spring,note,t,.11,gain*.24,width)
     } else if (voice==='tine') {
-      samples.play('ep',note,t,duration,gain*1.22,6500) || synth('arp',.8)
-      modal(ctx,rack.music,note,t,.18,gain*.25,width)
+      samples.play('ep',note,t,duration,gain*1.22,6500,rack.accent) || synth('arp',.8)
+      modal(ctx,rack.accent,note,t,.18,gain*.25,width)
     } else if (voice==='bow' || voice==='reverse' || voice==='halo') {
       const bank=voice==='bow' ? 'bow' : 'ep'
       const success=samples.grain(note,t,Math.min(duration,1.5),gain,width,bank,voice!=='bow')
@@ -114,8 +116,9 @@ export function createVoices(ctx, rack, samples) {
       synth('pad',voice==='strings'?1.14:.72)
     } else if (voice === 'drum') {
       const cutoff = style === 'nocturne' || style === 'drift' ? 4100 : 11800
-      if (!samples.play('drum', note, t, duration, gain, cutoff)) {
-        fallbackDrum(ctx, rack.drums, noise, note, t, gain)
+      const high=['hat','open','metal','shaker'].includes(note)
+      if (!samples.play('drum', note, t, duration, gain, cutoff, high ? rack.accent : null)) {
+        fallbackDrum(ctx, high ? rack.accent : rack.drums, noise, note, t, gain, high)
       }
     } else if (voice === 'cloud') {
       if (!samples.grain(note, t, duration, gain, width)) {
@@ -126,12 +129,12 @@ export function createVoices(ctx, rack, samples) {
       if (world === 'rhodes') samples.play('ep', note, t, duration, .12, 1750)
     } else if (voice === 'pad' || voice === 'arp') {
       const octave = voice === 'arp' && spread < .32 ? -12 : 0
-      const layered = voice === 'arp' && samples.play('harp', note + octave, t, duration, gain * .92, 4600)
-      analog(ctx, rack.music, voice, note + octave, t, duration, layered ? gain * .56 : gain, width)
+      const layered = voice === 'arp' && samples.play('harp', note + octave, t, duration, gain * .92, 4600, rack.accent)
+      analog(ctx, out, voice, note + octave, t, duration, layered ? gain * .56 : gain, width, false, soft)
     } else {
       const tone = style === 'nocturne' ? 5800 : style === 'voltage' ? 2100 : 6300
-      if (!samples.play(voice, note, t, duration, gain, tone)) {
-        analog(ctx, rack.music, voice, note, t, duration, gain * .83, width)
+      if (!samples.play(voice, note, t, duration, gain, tone, soft ? out : null)) {
+        analog(ctx, out, voice, note, t, duration, gain * .83, width, false, soft)
       }
     }
   }

@@ -26,7 +26,7 @@ let timer, animation, endingTimer
 let ratio = 1
 let fullPreview = false
 let scene = {}
-const backup = createBackup()
+const backup = createBackup(world => panel.preset(world))
 const show = createShow()
 let live = {}, input = {}, heart = {}, lastFrame = -Infinity
 const panel = setPanel(() => instrument)
@@ -306,6 +306,8 @@ el('play').onclick = async () => {
     show.start(instrument)
     fullPreview = !stopCamera
     panel.lock(false)
+    // 取樣載入期間仍可改預設，淡出後也沿用目前面板的選擇。
+    if (backup.world !== initial.demo) panel.preset(backup.world)
     el('audition').disabled = el('sound').disabled = el('resense').disabled = el('fill').disabled = false
     instrument.volume(el('volume').valueAsNumber / 100)
     instrument.gesture({ ...values, blink: false, swing: false, motionEnergy: 0 })

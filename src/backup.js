@@ -1,21 +1,22 @@
-const presets = {
-  '靜息平靜': [72,.045,.23,.44,.15],
-  '揮動切入': [106,.71,.88,.64,.58],
-  '高心率爆發': [132,.95,.96,.81,.78],
-  '深呼吸冷卻': [78,.16,.37,.18,.33],
+export const presets = {
+  '靜息平靜': { values:[78,.06,.28,.72,.5], world:'crystal', speed:1.02 },
+  '揮動切入': { values:[112,.68,.84,.56,.5], world:'rhodes', speed:1.46 },
+  '高心率爆發': { values:[126,.91,.96,.95,.5], world:'analog', speed:1.84 },
+  '深呼吸冷卻': { values:[76,.12,.43,.05,.5], world:'bowed', speed:.79 },
 }
 const controls = [
-  ['hr','心率',55,165,96],
+  ['hr','心率',55,165,112],
   ['motionEnergy','動作',0,100,48],
   ['postureSpread','展開',0,100,50],
-  ['proximity','距離',0,100,50],
+  ['proximity','靠近程度',0,100,50],
   ['breathPhase','呼吸',0,100,50],
 ]
 const el = id => document.getElementById(id)
 export const approach = (a,b,dt,tau) => a == null ? b : a+(b-a)*(1-Math.exp(-dt/tau))
 
-export function createBackup() {
+export function createBackup(onPreset) {
   const heartSwitch = el('demoHeart'), bodySwitch = el('demoBody')
+  let autoBreath=false, autoMotion=false
   let selected, swingAt = -Infinity, blinkAt = -Infinity, phase = 0
   let previous = performance.now(), bpm, trend=0, base
   const sliders={}, smooth={}
@@ -28,7 +29,8 @@ export function createBackup() {
     slider.oninput=()=>{
       if (key==='hr') heartSwitch.checked=true
       else bodySwitch.checked=true
-      selected=null
+      if (key==='breathPhase') autoBreath=false
+      if (key==='motionEnergy') autoMotion=false
       refresh()
     }
     el('faders').append(row)
@@ -43,11 +45,13 @@ export function createBackup() {
       slider.parentElement.querySelector('output').textContent=slider.value+(key==='hr'?' BPM':'%')
     }
   }
-  for (const [label,values] of Object.entries(presets)) {
+  for (const [label,{values,world}] of Object.entries(presets)) {
     const button=document.createElement('button')
     button.textContent=label
     button.onclick=()=>{
       selected=label
+      autoBreath=autoMotion=true
+      onPreset(world)
       heartSwitch.checked=bodySwitch.checked=true
       controls.forEach(([key],i)=>{sliders[key].value=values[i]*(i===0?1:100)})
       swingAt=label==='揮動切入' ? performance.now()+450 : -Infinity
@@ -58,9 +62,10 @@ export function createBackup() {
   el('goLive').onclick=()=>{
     heartSwitch.checked=bodySwitch.checked=false
     selected=null
+    onPreset(null)
     refresh()
   }
-  heartSwitch.onchange=bodySwitch.onchange=()=>{selected=null;refresh()}
+  heartSwitch.onchange=bodySwitch.onchange=()=>{selected=null;onPreset(null);refresh()}
   el('simBlink').onclick=()=>{
     if (el('blink').checked && performance.now()-blinkAt>=1800) blinkAt=performance.now()
   }
@@ -85,12 +90,16 @@ export function createBackup() {
     } else bpm=heart.hr
     active=demoHeart
     if (demoBody) {
-      phase+=dt*(selected==='深呼吸冷卻' ? .83 : 1.36)
+      phase+=dt*(presets[selected]?.speed ?? 1.2)
       for (const [key] of controls.slice(1)) {
         let target=sliders[key].valueAsNumber/100
-        if (key==='breathPhase' && selected) target=.5+.46*Math.sin(phase)
-        if (key==='motionEnergy' && selected) target*=.92+.08*Math.sin(phase*2.3)
-        smooth[key]=approach(smooth[key],target,dt,.55)
+        if (key==='breathPhase' && selected && autoBreath) {
+          target=.5+.48*Math.sin(phase)
+          sliders[key].value=target*100
+          sliders[key].parentElement.querySelector('output').textContent=sliders[key].value+'%'
+        }
+        if (key==='motionEnergy' && selected && autoMotion) target*=.92+.08*Math.sin(phase*2.3)
+        smooth[key]=approach(smooth[key],target,dt,key==="breathPhase" ? .21 : .42)
         body[key]=smooth[key]
       }
       body.swing=swingAt<=now && swingAt>fired
@@ -109,5 +118,5 @@ export function createBackup() {
     if (now-blinkAt<900) body.blinkPulse=Math.max(body.blinkPulse??0,Math.exp(-(now-blinkAt)/150))
     return { heart, body, demoHeart, demoBody }
   }
-  return {read}
+  return {read, get world() { return presets[selected]?.world }}
 }

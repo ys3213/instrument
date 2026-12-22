@@ -79,11 +79,29 @@ export async function loadSamples(ctx, music, drums) {
       source.stop(t + duration)
       return true
     },
-    play(bank, pitch, time, duration, gain, cutoff) {
+    play(bank, pitch, time, duration, gain, cutoff, accent) {
       const part = parts[bank]
       if (!part) return false
       if (bank === 'drum' && !part.buffers[pitch]) return false
       if (bank !== 'drum' && !Object.keys(part.buffers).some(n => Math.abs(n - pitch) <= 5)) return false
+      // smplr 的單次 start 沒有獨立 attack 覆寫。加花使用同批解碼後的取樣，
+      // 每個音各自淡入，避免一個新事件切掉前一音的殘響。
+      if (accent) {
+        const key = bank === 'drum' ? pitch : Object.keys(part.buffers)
+          .sort((a,b)=>Math.abs(a-pitch)-Math.abs(b-pitch))[0]
+        const src=ctx.createBufferSource(), level=ctx.createGain()
+        src.buffer=part.buffers[key]
+        if (bank !== 'drum') src.playbackRate.value=2**((pitch-key)/12)
+        const end=time+duration+(bank==='drum' ? .04 : .28)
+        level.gain.setValueAtTime(0,time)
+        level.gain.linearRampToValueAtTime(gain,time+.020)
+        level.gain.setValueAtTime(gain,time+duration)
+        level.gain.exponentialRampToValueAtTime(.00001,end)
+        src.connect(level).connect(accent)
+        src.start(time)
+        src.stop(end)
+        return true
+      }
       part.sampler.start({
         note: pitch, time, duration, velocity: Math.round(127 * Math.sqrt(Math.min(1, gain))),
         ampRelease: bank === 'drum' ? .025 : Math.min(.32, duration * .5), lpfCutoffHz: cutoff,

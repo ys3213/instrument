@@ -1,7 +1,9 @@
 // 0 對應遠景，1 對應近景。兩個輸出與控制台共用同一個映射。
 export function space(proximity) {
   const near = proximity ?? .5
-  return { wet: .08 + .80 * (1 - near), zoom: .72 + .72 * near }
+  // S 曲線放大中距離的改變，避免必須貼住鏡頭才能聽見乾聲。
+  const close = near * near * (3 - 2 * near)
+  return { wet: .05 + .77 * (1 - close), close, zoom: .72 + .72 * near }
 }
 
 // 獨立試聽也走同一個無音高氣刷聲。
@@ -52,12 +54,12 @@ export function brushedAir(ctx, out, noise = noiseBuffer(ctx)) {
   }
 }
 
-export function roomImpulse(ctx) {
-  const impulse = ctx.createBuffer(2, Math.round(ctx.sampleRate * 3.2), ctx.sampleRate)
+export function roomImpulse(ctx, seconds = 3.2, decay = 3.2) {
+  const impulse = ctx.createBuffer(2, Math.round(ctx.sampleRate * seconds), ctx.sampleRate)
   for (let ch = 0; ch < 2; ch++) {
     const samples = impulse.getChannelData(ch)
     for (let i = 0; i < samples.length; i++) {
-      samples[i] = (Math.random() * 2 - 1) * (1 - i / samples.length) ** 3.2
+      samples[i] = (Math.random() * 2 - 1) * (1 - i / samples.length) ** decay
     }
   }
   return impulse

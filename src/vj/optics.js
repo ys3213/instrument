@@ -4,7 +4,7 @@ precision highp sampler2D;
 uniform sampler2D V,C,P,D,Q,F,A,B;
 uniform vec2 cell;
 uniform float time,dt,aspect,beat,breath,rise,motion,nearby,blink,level;
-uniform float travel,blend,shift,focus;
+uniform float travel,blend,shift,focus,spread;
 uniform vec4 sound,harmony;
 uniform float bands[16];
 uniform vec3 cold,warm;
@@ -33,17 +33,23 @@ mat3 camera(vec3 eye,vec3 target,float roll){
 // 分離色頻、水平頻譜重排與殘像。轉場結束即回到原本的透視。
 export const composite = `
   float k=fft(uv.y)*shift;
-  vec2 st=uv;
+  vec2 st=.5+(uv-.5)/(1.+.28*nearby*nearby);
+  float crease=abs(st.x-.5+.22*(st.y-.5));
+  st.x+=rise*.28*(.36-crease)*sin(st.y*8.+time);
+  st.y+=rise*.16*(abs(st.x*2.-1.)-.5);
   float fold=abs(fract(st.x+shift*.19)*2.-1.);
   st.x+=shift*.11*(fold-.5)+k*.084*sin(uv.y*15.+time*1.9);
   st.y+=k*.027*sin(uv.x*18.+time*3.);
-  vec2 offset=vec2(.004*k+.0018*shift,0.);
+  st=1.-abs(mod(st,2.)-1.);
+  vec2 offset=vec2(.004*k+.0018*shift+.003*rise,0.);
   vec3 a=tex(A,st).rgb;
   if(shift>.001){
     a.r=tex(A,st+offset).r;
     a.b=tex(A,st-offset).b;
   }
   if(blend<1.) a=mix(tex(B,st-offset).rgb,a,blend);
+  float sweep=exp(-abs(uv.x+.21*uv.y-1.3*(1.-rise))*14.);
+  a+=rise*sweep*(.09+.21*pow(.5+.5*cos(gl_FragCoord.y*1.85),6.))*cold;
   vec3 prev=tex(F,uv-vec2(.002*k,.0003)).rgb;
   frag=vec4(mix(a,max(a,prev*.92),(.24+.47*shift)*exp(-dt*3.)),1.);
 `
@@ -53,12 +59,17 @@ export const grade = `
   vec3 rgb=tex(F,uv).rgb;
   vec3 bloom=vec3(0.);
   for(int i=1;i<=4;i++){
-    vec2 e=pixel*vec2(1.8,.74)*float(i*i);
+    vec2 e=pixel*vec2(1.7+spread,.82)*float(i*i)*(1.55-nearby*1.17);
     bloom+=tex(F,uv+e).rgb+tex(F,uv-e).rgb+tex(F,uv+vec2(e.x,-e.y)).rgb+tex(F,uv+vec2(-e.x,e.y)).rgb;
   }
-  rgb+=bloom*.012;
+  rgb=mix(rgb,bloom/16.,.085*(1.-nearby));
+  rgb+=bloom*(.006+.012*(1.-nearby));
+  rgb*=.91+.18*breath;
   float grain=(hash(gl_FragCoord.xy+fract(time))-.5)*.025;
-  rgb+=blink*.55*pow(hash(floor(uv*840.)),140.);
+  // 短暫斜向微光，沿亮面滑過；不使用整屏閃白。
+  vec2 glint=turn(.13)*(uv-vec2(.63-.11*blink,.59+.07*sin(time)));
+  float streak=exp(-abs(glint.x)*29.-abs(glint.y)*690.);
+  rgb+=blink*(.66*streak+.24*pow(hash(floor(uv*680.)),390.))*cold;
   frag=vec4((rgb*.88+smoothstep(vec3(.03),vec3(.95),rgb)*.12+grain)*level,1.);
 `
 
@@ -94,12 +105,12 @@ void main(){
     // 遠處飄起帶景深的懸浮塵，留出清楚的波峰輪廓。
     bool mist=shine>.88;
     if(mist) y+=.45+5.7*pow(r,1.6)+.36*sin(time+p.x*1.9);
-    vec3 eye=vec3(2.2*sin(time*.18),1.4+breath*.7-nearby*.92,-2.1+nearby*1.35);
+    vec3 eye=vec3(2.2*sin(time*.18),1.4+breath*.7-nearby*.92,-3.2+nearby*2.65);
     vec3 look=vec3(eye.x+2.*sin(time*.13),-.34,5.);
     vec3 cam=transpose(camera(eye,look,.155*sin(time*.23)+.09))* (vec3(ground.x,y,ground.y)-eye);
     float depth=max(cam.z,.2);
     screen=cam.xy/depth*vec2(1.89/aspect,1.89);
-    float coc=clamp(abs(1./depth-1./(8.-5.5*nearby))*(8.+breath*7.),0.,8.);
+    float coc=clamp(abs(1./depth-1./(10.-8.2*nearby))*(8.+breath*7.),0.,8.);
     float star=pow(r,18.);
     size=clamp(10./depth,1.,5.)+coc*(1.+star*3.);
     float attenuation=smoothstep(.42,1.3,depth)*(1.-smoothstep(9.,18.,depth));
