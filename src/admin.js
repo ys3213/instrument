@@ -1,10 +1,12 @@
+import { readHeart } from './monitor.js'
+import { createInstrument } from './instrument.js'
 import { startCamera } from './camera.js'
 import { BodyMetrics } from './body-metrics.js'
 import { createGlass, space } from './glass.js'
 
 const el = id => document.getElementById(id)
 const video = document.querySelector('video')
-const hint = el('hint').textContent
+const hint = el('cameraHint').textContent
 const names = {
   motionEnergy: '動作能量', swingImpulse: '揮動瞬態',
   breathPhase: '呼吸起伏', postureSpread: '姿勢展開',
@@ -17,7 +19,10 @@ for (const [key, name] of Object.entries(names)) {
   el('meters').append(row)
 }
 
-let metrics, stopCamera, audio, glass
+let metrics, stopCamera, audio, glass, previewLevel, instrument
+let timer, animation, endingTimer
+let double = false
+let fading = false
 let values = {}
 let count = 0
 let frames = 0
@@ -76,10 +81,12 @@ function spark() {
 function receive(data) {
   values = metrics.update(data)
   if (!el('blink').checked) values.blinkPulse = null
+  const audible = el('sound').ariaPressed === 'true'
+  instrument?.gesture({ ...values, blink: values.blink && audible })
   if (values.blink) {
     count++
     spark()
-    if (el('sound').ariaPressed === 'true') glass?.trigger()
+    if (audible && !instrument) glass?.trigger()
   }
   frames++
   if (data.time - fpsTime >= 1000) {
@@ -89,7 +96,7 @@ function receive(data) {
   }
   const tracked = values.body || values.hand || values.face
   status(tracked ? '追蹤中' : '尋找中', tracked)
-  el('hint').textContent = !values.face ? '未找到臉部。請正面面向鏡頭，確認眼睛清楚可見。' :
+  el('cameraHint').textContent = !values.face ? '未找到臉部。請正面面向鏡頭，確認眼睛清楚可見。' :
     !values.body ? '請後退一些，讓雙肩入鏡以感測呼吸。' :
     !values.hand ? '請將雙手移入畫面，確認手腕與手掌清楚可見。' :
     '身體與臉部已入鏡。緩慢靠近可拉近取景並減少混響。'
@@ -108,20 +115,21 @@ el('fieldTab').onclick = () => preview(false)
 el('videoTab').onclick = () => preview(true)
 
 function status(message, live = false) {
-  el('state').textContent = message
-  el('state').toggleAttribute('data-live', live)
+  el('cameraState').textContent = message
+  el('cameraState').toggleAttribute('data-live', live)
 }
 
 function stop(message = '') {
   stopCamera?.()
   stopCamera = null
   values = {}
+  instrument?.gesture({})
   frames = count = 0
-  el('notice').hidden = !message
-  el('notice').textContent = message
+  el('cameraNotice').hidden = !message
+  el('cameraNotice').textContent = message
   el('videoTab').disabled = true
-  el('action').textContent = '啟動鏡頭'
-  el('hint').textContent = hint
+  el('cameraAction').textContent = '啟動鏡頭'
+  el('cameraHint').textContent = hint
   el('fps').textContent = '— fps'
   status('未啟動')
   preview(false)
@@ -131,11 +139,11 @@ el('camera').onclick = () => {
   if (stopCamera) return stop()
   metrics = new BodyMetrics()
   metrics.setBlink(el('blink').checked)
-  el('notice').hidden = true
+  el('cameraNotice').hidden = true
   el('videoTab').disabled = false
-  el('action').textContent = '停止鏡頭'
+  el('cameraAction').textContent = '停止鏡頭'
   fpsTime = performance.now()
-  const cancel = startCamera(video, receive, status, stop)
+  const cancel = startCamera(video, receive, status, stop, strength => instrument?.attack(strength))
   if (!el('videoTab').disabled) stopCamera = cancel
 }
 
@@ -148,30 +156,144 @@ el('blink').onchange = () => {
 
 // 只有明確按下音訊按鈕才啟用 AudioContext。
 async function prepareSound() {
-  if (!audio) {
-    audio = new AudioContext()
-    glass = createGlass(audio, audio.destination)
-  }
-  glass.setDistance(values.proximity)
+  if (!audio) audio = new AudioContext({ latencyHint: 'interactive' })
   await audio.resume()
 }
-el('sound').onclick = async () => {
-  const enable = el('sound').ariaPressed !== 'true'
-  if (enable) await prepareSound()
+
+function soundEnabled(enable) {
   el('sound').ariaPressed = String(enable)
   el('soundLabel').textContent = enable ? '關閉泛音' : '開啟泛音'
 }
-el('audition').onclick = async () => {
+
+async function previewGlass() {
   await prepareSound()
-  glass.trigger()
-  el('audition').disabled = true
-  setTimeout(() => { el('audition').disabled = false }, 400)
+  if (instrument) return
+  if (!glass) {
+    previewLevel = audio.createGain()
+    previewLevel.gain.value = el('volume').valueAsNumber / 100
+    previewLevel.connect(audio.destination)
+    glass = createGlass(audio, previewLevel)
+  }
+  glass.setDistance(values.proximity)
 }
+el('sound').onclick = async () => {
+  const enable = el('sound').ariaPressed !== 'true'
+  if (enable) await previewGlass()
+  soundEnabled(enable)
+}
+el('audition').onclick = async () => {
+  await previewGlass()
+  if (instrument) instrument.audition()
+  else glass.trigger()
+  el('audition').disabled = true
+  setTimeout(() => { if (!fading) el('audition').disabled = false }, 400)
+}
+
+function subdivision(two) {
+  double = two
+  el('single').ariaPressed = String(!two)
+  el('double').ariaPressed = String(two)
+}
+el('single').onclick = () => subdivision(false)
+el('double').onclick = () => subdivision(true)
+el('volume').oninput = event => {
+  const value = event.target.valueAsNumber
+  el('percent').textContent = value + '%'
+  instrument?.volume(value / 100)
+  previewLevel?.gain.setTargetAtTime(value / 100, audio.currentTime, .015)
+}
+
+// 視覺跟著已排定的音訊時間，不跟著藍牙封包或 setInterval 閃動。
+function beat(time, primary) {
+  const stamp = audio.getOutputTimestamp()
+  const delay = stamp.performanceTime > 0
+    ? stamp.performanceTime + 1000 * (time + .012 - stamp.contextTime) - performance.now()
+    : (time + .012 - audio.currentTime) * 1000
+  const timing = { duration: primary ? 310 : 190, delay: Math.max(0, delay), easing: 'ease-out' }
+  el('beat').animate([{ background: '#111', transform: 'scale(1.4)' },
+    { background: '#d1d3d4', transform: 'scale(1)' }], timing)
+  if (primary && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    el('field').animate([{ transform: 'scale(1.045)' }, { transform: 'scale(1)' }], timing)
+  }
+}
+
+const spectrum = el('spectrum').getContext('2d')
+const bins = new Uint8Array(512)
+function display() {
+  spectrum.clearRect(0, 0, 360, 68)
+  if (instrument) instrument.analyser.getByteFrequencyData(bins)
+  for (let i = 0; i < 60; i++) {
+    const bin = Math.round(2 ** (i / 7) - 1)
+    const h = instrument ? Math.max(2, bins[bin] * .25) : 2
+    spectrum.fillStyle = h > 2 ? '#171818' : '#c4c5c6'
+    spectrum.fillRect(i * 6, (68 - h) / 2, 3, h)
+  }
+  if (instrument) animation = requestAnimationFrame(display)
+}
+
+function schedule() {
+  const heart = readHeart()
+  instrument.schedule(heart, double)
+  const bpm = instrument.clock.bpm
+  const status = !bpm ? '等待心率' : (heart.hr ? '' : '沿用 ') + bpm.toFixed(1) + ' BPM'
+  if (el('tempo').textContent !== status) el('tempo').textContent = status
+}
+
+function finish() {
+  clearInterval(timer)
+  clearTimeout(endingTimer)
+  cancelAnimationFrame(animation)
+  audio?.close()
+  audio = glass = previewLevel = instrument = null
+  fading = false
+  el('tempo').textContent = '尚未播放'
+  el('play').disabled = el('sound').disabled = el('audition').disabled = false
+  el('play').querySelector('span').textContent = '開始演奏'
+  el('play').querySelector('path').setAttribute('d', 'M6 4v16l14-8Z')
+  soundEnabled(false)
+  display()
+}
+
+el('play').onclick = async () => {
+  if (instrument) {
+    fading = true
+    instrument.fadeOut()
+    clearInterval(timer)
+    timer = setInterval(() => instrument.schedule(readHeart(), double), 18)
+    el('tempo').textContent = '淡出中'
+    el('play').disabled = el('sound').disabled = el('audition').disabled = true
+    endingTimer = setTimeout(finish, 4050)
+    return
+  }
+  el('play').disabled = true
+  el('audioNotice').hidden = true
+  try {
+    // 先關閉獨立試聽，再將泛音接入總音量與限幅器。
+    if (glass) {
+      audio.close()
+      glass = previewLevel = audio = null
+    }
+    await prepareSound()
+    instrument = createInstrument(audio, beat, el('volume').valueAsNumber / 100)
+    instrument.gesture({ ...values, blink: false, swing: false, motionEnergy: 0 })
+    soundEnabled(true)
+    el('play').querySelector('span').textContent = '4 秒淡出'
+    el('play').querySelector('path').setAttribute('d', 'M5 5h14v14H5Z')
+    el('play').disabled = false
+    schedule()
+    timer = setInterval(schedule, 18)
+    display()
+  } catch (error) {
+    finish()
+    console.error(error)
+    el('audioNotice').textContent = '音訊無法啟動。請檢查 Chrome 音效權限與輸出裝置，再按開始演奏。'
+    el('audioNotice').hidden = false
+  }
+}
+
 window.addEventListener('pagehide', () => {
   stop()
-  audio?.close()
-  audio = glass = null
-  el('sound').ariaPressed = 'false'
-  el('soundLabel').textContent = '開啟泛音'
+  finish()
 })
 render()
+display()

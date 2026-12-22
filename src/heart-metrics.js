@@ -11,6 +11,13 @@ function smooth(previous, value, seconds, tau, deadband) {
   return previous + (value - previous) * (1 - Math.exp(-seconds / tau))
 }
 
+// 從封包到達時的速度逐漸靠近新 BPM。讀取頻率不會改變插值結果。
+export function bpmAt(sample, time) {
+  const gap = sample.raw - sample.hr
+  if (Math.abs(gap) < .15) return sample.hr
+  return sample.raw - gap * Math.exp(-Math.max(0, time - sample.time) / 1050)
+}
+
 // 最小平方法，單位是 BPM / 秒。
 function slope(points) {
   const center = mean(points.map(p => p.time))
@@ -34,7 +41,7 @@ export class HeartMetrics {
   calibrate(now) {
     const last = this.history.at(-1)
     if (!last || now - last.time >= STALE_MS) return false
-    this.hrBaseline = last.hr
+    this.hrBaseline = bpmAt(last, now)
     return true
   }
 
@@ -48,12 +55,12 @@ export class HeartMetrics {
     }
     const previous = this.history.at(-1)
     const dt = previous ? (time - previous.time) / 1000 : 0
-    const hr = smooth(previous?.hr, raw, dt, 1.5, 0.15)
+    const hr = previous ? bpmAt(previous, time) : raw
     this.history.push({ time, raw, hr })
     this.history = this.history.filter(p => time - p.time <= 30000)
 
-    const trend = this.history.filter(p => time - p.time <= 10000)
-    const recent = this.history.filter(p => time - p.time <= 15000)
+    const trend = this.history.filter(p => time - p.time <= 20000)
+    const recent = trend.filter(p => time - p.time <= 15000)
     if (this.hrBaseline == null) {
       // 從最新三筆往前找第一段連續穩定的原始讀數。
       for (let n = 3; n <= recent.length; n++) {
@@ -67,9 +74,9 @@ export class HeartMetrics {
       }
     }
 
-    if (trend.length >= 3 && time - trend[0].time >= 2000) {
+    if (trend.length >= 2 && time > trend[0].time) {
       const rate = slope(trend)
-      this.hrDelta = smooth(this.hrDelta, Math.abs(rate) < 0.025 ? 0 : rate, dt, 1, 0.005)
+      this.hrDelta = smooth(this.hrDelta, Math.abs(rate) < 0.025 ? 0 : rate, dt, 2.5, 0.005)
     } else {
       this.hrDelta = null
     }
@@ -88,12 +95,13 @@ export class HeartMetrics {
     const last = this.history.at(-1)
     const age = last ? now - last.time : null
     const fresh = last && age < STALE_MS
+    const hr = fresh ? bpmAt(last, now) : null
     return {
       age,
       raw: fresh ? last.raw : null,
-      hr: fresh ? last.hr : null,
+      hr,
       hrBaseline: this.hrBaseline,
-      hrOffset: fresh && this.hrBaseline != null ? last.hr - this.hrBaseline : null,
+      hrOffset: fresh && this.hrBaseline != null ? hr - this.hrBaseline : null,
       hrDelta: fresh ? this.hrDelta : null,
       hrVolatility: fresh ? this.hrVolatility : null,
     }

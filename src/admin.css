@@ -52,3 +52,87 @@ video { opacity: 0; transform: scaleX(-1); object-fit: contain }
   .controls .audio button { padding-inline: 8px }
   #meters { gap: 18px }
 }
+
+/* 演奏、心率與鏡頭各自可操作，不需切換分頁。 */
+.wrap { width: min(1180px, 91%) }
+.toolbar { height: 72px }
+.connection { gap: 12px }
+.connection button, #calibrate {
+  color: #171818; background: white; border-color: #d3d4d5; margin: 0; height: 37px;
+}
+.connection button:hover:enabled { background: #f4f4f4 }
+#cameraState { font-size: 14px; color: var(--gray); margin-left: 18px }
+#cameraState::before {
+  content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: #b2b4b6; margin: 0 8px 2px 0;
+}
+#cameraState[data-live]::before { background: #171818 }
+#cameraNotice, #audioNotice { font-size: 14px; padding-block: 12px }
+.transport, .clock, .volume, .heartActions { display: flex; align-items: center }
+.transport { gap: 24px; padding: 19px 0; border-bottom: 1px solid var(--rule) }
+#play { min-width: 143px; justify-content: center; font-weight: 550 }
+#play svg { fill: currentColor; width: 16px }
+.clock { min-width: 124px; gap: 10px; font-size: 14px; color: #555 }
+#beat { width: 10px; height: 10px; background: #d1d3d4; border-radius: 50% }
+#spectrum { width: 18%; max-width: 230px; height: 34px; margin-left: auto }
+.volume { gap: 12px; color: #525456; font-size: 14px }
+.volume input { accent-color: #171818; width: clamp(72px, 10vw, 155px); cursor: pointer }
+.volume output { width: 38px }
+.heartPanel { padding-block: 21px 16px; border-bottom: 1px solid var(--rule) }
+.readings { display: grid; grid-template-columns: 1.2fr repeat(4, 1fr) 1.8fr; gap: 12px; align-items: center }
+.readings p { font-size: 12px; color: var(--gray); margin-top: 6px }
+.readings b { font-size: clamp(22px, 2.3vw, 31px); letter-spacing: -.04em; font-weight: 450; color: #171818; margin-right: 4px }
+.current #hr { font-size: clamp(33px, 3.6vw, 46px); line-height: 1 }
+.current h3 { color: #171818; font-weight: 550 }
+.history .plot { margin: 0; height: 56px }
+.history .axis { margin-top: 4px; font-size: 11px }
+.history #waiting { font-size: 12px; padding: 4px 8px }
+.heartActions { gap: 12px; color: var(--gray); font-size: 12px; margin-top: 10px }
+.heartActions .stats { margin-right: auto; gap: 7px }
+#calibrate { height: 31px; padding: 0 12px; font-size: 12px }
+.studio { padding: 18px 0; grid-template-columns: 1.22fr 1fr; gap: 5% }
+.heading { margin-bottom: 12px }
+.stage { aspect-ratio: 1.9 }
+.stage canvas { object-fit: cover }
+.status { padding-top: 11px }
+#meters { padding-bottom: 22px; gap: 8px }
+.track { margin-top: 6px }
+.controls { padding: 16px 0 }
+.controls p { font-size: 25px; margin-top: 6px }
+footer { padding: 14px 0 }
+@media (max-width: 1000px) {
+  .connection button { padding: 0 12px }
+  .connection { gap: 8px }
+  #cameraState { margin-left: 6px }
+  .transport { gap: 12px }
+  #spectrum { width: 11% }
+  .heartActions { flex-wrap: wrap }
+  #hint { order: 3; width: 100% }
+  .stage { aspect-ratio: 1.45 }
+  #meters { padding: 0 }
+  .readings h3 { font-size: 13px; gap: 4px }
+}
+@media (max-width: 820px) {
+  .toolbar { height: auto; flex-wrap: wrap; padding: 15px 0; gap: 16px }
+  .transport { flex-wrap: wrap }
+  .readings { grid-template-columns: repeat(3, 1fr); gap: 20px 8px }
+  .clock { min-width: auto; margin-right: auto }
+  .stage { aspect-ratio: 1.7 }
+  #spectrum { margin: 0; width: 25% }
+  .volume { margin-left: auto }
+  #meters { gap: 14px }
+  .connection { flex-wrap: wrap }
+}
+@media (max-width: 600px) {
+  .connection { display: grid; grid-template-columns: 1fr 1fr; width: 100%; justify-items: center }
+  #cameraState { grid-area: 1 / 2 }
+  .connection button { justify-content: center; width: 100% }
+  #play { min-width: 0; padding-inline: 12px }
+  .clock, .volume { font-size: 12px; gap: 6px }
+  .tabs button { padding: 0 11px }
+  .transport { gap: 12px 6px }
+  .readings { grid-template-columns: 1fr 1fr }
+  .history { grid-area: 1 / 2 }
+  .heartActions .stats { flex-wrap: wrap }
+  h1 span { display: inline }
+}

@@ -1,5 +1,8 @@
+import { fastMotion } from './fast-motion.js'
+
 // 推論尚未完成時跳過新影格，不排隊，避免演出越久延遲越長。
-export function startCamera(video, onData, onStatus, onError) {
+export function startCamera(video, onData, onStatus, onError, onAttack) {
+  const motion = onAttack ? fastMotion(onAttack) : null
   let worker, stream, frameId, timeout
   let busy = false
   let latest = null
@@ -25,6 +28,7 @@ export function startCamera(video, onData, onStatus, onError) {
   function capture(time) {
     if (stopped) return
     frameId = video.requestVideoFrameCallback(capture)
+    motion?.check(video, time)
     // 推論期間若有更新的畫面，只保留最後的時間戳，空下來就立即取像。
     latest = time
     if (!busy) sendFrame()
@@ -69,6 +73,7 @@ export function startCamera(video, onData, onStatus, onError) {
       } else {
         busy = false
         if (latest != null) sendFrame()
+        data.movementConfirmed = motion?.locate(data)
         onData(data)
       }
       timeout = setTimeout(() => fail('未收到新影格，請重新啟動鏡頭。'), 4000)

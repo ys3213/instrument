@@ -136,7 +136,7 @@ export class BodyMetrics {
     this.wrists = points
   }
 
-  update({ time, aspect, face, pose, hands }) {
+  update({ time, aspect, face, pose, hands, movementConfirmed = true }) {
     const dt = (time - (this.time ?? time)) / 1000
     this.time = time
     if (pose) this.updatePose(pose, aspect, time)
@@ -144,9 +144,9 @@ export class BodyMetrics {
     const body = time - this.poseTime < 300 && this.width >= .1
     const hand = time - this.handTime < 300 && this.wrists?.length > 0
     const arm = Math.max(body ? this.armSpeed : 0, hand ? this.handSpeed : 0)
-    const energy = Math.max(scale(arm, .06, 1.55), body ? scale(this.bodySpeed, .03, .65) : 0)
+    const energy = movementConfirmed ? Math.max(scale(arm, .06, 1.55), body ? scale(this.bodySpeed, .03, .65) : 0) : 0
     this.motionEnergy = ema(this.motionEnergy, energy, dt, .14)
-    const swing = arm > 1.18 && arm - (this.previousSpeed ?? 0) > .35 &&
+    const swing = movementConfirmed && arm > 1.18 && arm - (this.previousSpeed ?? 0) > .35 &&
       time - this.lastSwing > 420 && dt <= .25
     this.previousSpeed = arm
     if (swing) this.lastSwing = time
@@ -162,7 +162,7 @@ export class BodyMetrics {
     const blink = this.blink?.update(face, time) ?? false
     if (blink) this.lastBlink = time
     return {
-      body, hand, face: !!face, swing, blink,
+      body, hand, face: !!face, swing, blink, movementConfirmed,
       motionEnergy: body || hand ? this.motionEnergy : null,
       postureSpread: body ? this.postureSpread : null,
       breathPhase: body ? this.breathPhase : null,

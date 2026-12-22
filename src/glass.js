@@ -10,14 +10,7 @@ export function createGlass(ctx, destination) {
   const dry = ctx.createGain()
   const wet = ctx.createGain()
   const reverb = ctx.createConvolver()
-  const impulse = ctx.createBuffer(2, Math.round(ctx.sampleRate * 3.2), ctx.sampleRate)
-  for (let ch = 0; ch < 2; ch++) {
-    const samples = impulse.getChannelData(ch)
-    for (let i = 0; i < samples.length; i++) {
-      samples[i] = (Math.random() * 2 - 1) * (1 - i / samples.length) ** 3.2
-    }
-  }
-  reverb.buffer = impulse
+  reverb.buffer = roomImpulse(ctx)
   source.connect(dry).connect(destination)
   source.connect(reverb).connect(wet).connect(destination)
   function setDistance(proximity) {
@@ -26,20 +19,32 @@ export function createGlass(ctx, destination) {
     wet.gain.setTargetAtTime(mix, ctx.currentTime, .08)
   }
   dry.gain.value = wet.gain.value = .5
-  function trigger() {
-    const t = ctx.currentTime + .008
-    // 微微偏離整數倍頻，讓尾音帶玻璃質感。每次只敲一顆。
-    for (const [hz, amplitude, decay] of [[1568, .034, .87], [3161, .012, .5], [4952, .005, .28]]) {
-      const tone = ctx.createOscillator()
-      const env = ctx.createGain()
-      tone.frequency.value = hz
-      env.gain.setValueAtTime(0, t)
-      env.gain.linearRampToValueAtTime(amplitude, t + .007)
-      env.gain.exponentialRampToValueAtTime(.00001, t + decay)
-      tone.connect(env).connect(source)
-      tone.start(t)
-      tone.stop(t + decay)
+  return { setDistance, trigger: () => glassNote(ctx, source) }
+}
+
+export function glassNote(ctx, source) {
+  const t = ctx.currentTime + .008
+  // 微微偏離整數倍頻，讓尾音帶玻璃質感。每次只敲一顆。
+  for (const [hz, amplitude, decay] of [[1568, .034, .87], [3161, .012, .5], [4952, .005, .28]]) {
+    const tone = ctx.createOscillator()
+    const env = ctx.createGain()
+    tone.frequency.value = hz
+    env.gain.setValueAtTime(0, t)
+    env.gain.linearRampToValueAtTime(amplitude, t + .007)
+    env.gain.exponentialRampToValueAtTime(.00001, t + decay)
+    tone.connect(env).connect(source)
+    tone.start(t)
+    tone.stop(t + decay)
+  }
+}
+
+export function roomImpulse(ctx) {
+  const impulse = ctx.createBuffer(2, Math.round(ctx.sampleRate * 3.2), ctx.sampleRate)
+  for (let ch = 0; ch < 2; ch++) {
+    const samples = impulse.getChannelData(ch)
+    for (let i = 0; i < samples.length; i++) {
+      samples[i] = (Math.random() * 2 - 1) * (1 - i / samples.length) ** 3.2
     }
   }
-  return { setDistance, trigger }
+  return impulse
 }

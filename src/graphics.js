@@ -1,3 +1,5 @@
+import { bpmAt, STALE_MS } from './heart-metrics.js'
+
 // 不同深度的心形等高線。沒有訊號時圖形靜止，不預演假心跳。
 export function drawHeart(canvas) {
   const ctx = canvas.getContext('2d')
@@ -73,7 +75,15 @@ export function drawTrace(canvas, history, now) {
     ctx.lineWidth = key === 'raw' ? 1.5 : 2
     ctx.beginPath()
     let x, y
-    for (const p of points) {
+    const curve = key === 'raw' ? points : points.flatMap((p, i) => {
+      const end = Math.min(points[i + 1]?.time ?? now, p.time + STALE_MS)
+      const steps = Math.ceil((end - p.time) / 150)
+      return Array.from({ length: steps + 1 }, (_, n) => {
+        const time = Math.min(end, p.time + n * 150)
+        return { time, hr: bpmAt(p, time) }
+      })
+    })
+    for (const p of curve) {
       x = left + (1 - (now - p.time) / 30000) * (w - left - 4)
       y = h * (.5 - (p[key] - mid) / span)
       ctx.lineTo(x, y)

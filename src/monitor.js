@@ -1,3 +1,4 @@
+import { HeartbeatClock } from './heartbeat.js'
 import { HeartMetrics, STALE_MS } from './heart-metrics.js'
 import { bluetoothIssue, connectHeartCast, errorMessage } from './heartcast.js'
 import { drawHeart, drawTrace } from './graphics.js'
@@ -11,6 +12,12 @@ let count = 0
 let manual = false
 let invalid = false
 let started
+let clock = new HeartbeatClock()
+
+export function readHeart() {
+  if (!connection || invalid) return {}
+  return metrics.read(performance.now())
+}
 
 function notice(message) {
   el('notice').textContent = message
@@ -49,7 +56,7 @@ function render() {
   el('calibrate').disabled = !live
   el('count').textContent = count
   el('age').textContent = data.age == null ? '—' : (data.age / 1000).toFixed(1) + ' s'
-  el('hr').textContent = live ? format(data.hr) : '– –'
+  el('hr').textContent = live ? format(data.hr, el('heart') ? 0 : 1) : '– –'
   el('raw').textContent = live ? data.raw : '—'
   el('hrBaseline').textContent = format(data.hrBaseline, 1)
   el('hrOffset').textContent = live ? format(data.hrOffset, 1, true) : '—'
@@ -63,6 +70,7 @@ function render() {
 function reset(message) {
   connection = null
   metrics = new HeartMetrics()
+  clock = new HeartbeatClock()
   count = 0
   invalid = manual = false
   notice(message)
@@ -74,10 +82,6 @@ function receive(bpm) {
   if (!invalid) {
     metrics.add(bpm, performance.now())
     count++
-    // 每次有效通知只做一次微動，通知頻率與實際心跳頻率可能不同。
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      el('heart').animate([{ transform: 'scale(1.033)' }, { transform: 'scale(1)' }], 460)
-    }
   }
   render()
 }
@@ -114,7 +118,20 @@ window.addEventListener('pagehide', () => {
 const issue = bluetoothIssue()
 el('connect').disabled = !!issue
 notice(issue)
-drawHeart(el('heart'))
+if (el('heart')) {
+  drawHeart(el('heart'))
+  // 獨立測試頁也以推算的拍點顯示心跳，而非每五秒才動一次。
+  setInterval(() => {
+    const hr = readHeart().hr
+    if (!hr || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const now = performance.now() / 1000
+    clock.advance(now, hr, (t, i) => {
+      if (i % 8 === 0) el('heart').animate(
+        [{ transform: 'scale(1.033)' }, { transform: 'scale(1)' }],
+        { duration: 380, delay: (t - now) * 1000 })
+    })
+  }, 30)
+}
 render()
 window.addEventListener('resize', render)
 setInterval(() => { if (connection) render() }, 250)

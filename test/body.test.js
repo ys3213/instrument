@@ -115,3 +115,14 @@ test('changing distance quickly resets the shoulder reference before estimating 
   assert.equal(read(300, .34).breathPhase, null)
   assert.equal(read(600, .34).breathPhase, .5)
 })
+
+test('stationary video silences tracker drift, preserving face and pose measurements', () => {
+  const m = new BodyMetrics()
+  const read = (time, reach) => m.update({ time, aspect: 1, pose: pose(.35,.45,reach), movementConfirmed: false })
+  read(0, .2)
+  const values = read(100, .4)
+  assert.equal(values.motionEnergy, 0)
+  assert.equal(values.swing, false)
+  assert.ok(values.postureSpread > 0)
+  assert.ok(values.proximity > 0)
+})

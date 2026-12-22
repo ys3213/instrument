@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Pulse · 身體感測</title>
+    <title>Pulse · 演奏控制台</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="./src/heart.css">
     <link rel="stylesheet" href="./src/admin.css">
@@ -14,19 +14,63 @@
       <div class="wrap toolbar">
         <h1>
           <svg viewBox="0 0 36 32" class="logo" aria-hidden="true"><path d="M2 14v4m5-9v14m5-20v26m5-19v12m5-17v22m5-17v12m5-8v4"/></svg>
-          Pulse <span>身體感測</span>
+          Pulse <span>演奏控制台</span>
         </h1>
         <div class="connection">
-          <span id="state" role="status">未啟動</span>
+          <span id="state" role="status">未連線</span>
+          <button id="connect">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12-6 5V1l6 5L6 18"/></svg>
+            <span id="action">連接 HeartCast</span>
+          </button>
+          <span id="cameraState" role="status">未啟動</span>
           <button id="camera">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg>
-            <span id="action">啟動鏡頭</span>
+            <span id="cameraAction">啟動鏡頭</span>
           </button>
         </div>
       </div>
     </header>
     <main class="wrap">
+      <p id="cameraNotice" role="alert" hidden></p>
       <p id="notice" role="alert" hidden></p>
+      <p id="audioNotice" role="alert" hidden></p>
+      <section class="transport" aria-label="演奏控制">
+        <button id="play">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l14-8Z"/></svg>
+          <span>開始演奏</span>
+        </button>
+        <div class="clock"><i id="beat"></i><span id="tempo">尚未播放</span></div>
+        <div class="tabs" aria-label="節拍細分">
+          <button id="single" aria-pressed="true">1×</button>
+          <button id="double" aria-pressed="false">2×</button>
+        </div>
+        <canvas id="spectrum" width="360" height="68" aria-label="輸出頻譜"></canvas>
+        <label class="volume">音量 <input id="volume" type="range" min="0" max="100" value="60"><output id="percent">60%</output></label>
+      </section>
+      <section class="heartPanel" aria-label="Apple Watch 心率">
+        <div class="readings">
+          <div class="current">
+            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3 12C-2 6 6-1 12 5c6-6 14 1 9 7Z"/></svg>心率</h3>
+            <p><b id="hr">– –</b> BPM</p>
+          </div>
+          <div><h3>基準心率</h3><p><b id="hrBaseline">—</b> BPM</p></div>
+          <div><h3>基準偏移</h3><p><b id="hrOffset">—</b> BPM</p></div>
+          <div><h3>心率斜率 <small>20 s</small></h3><p><b id="hrDelta">—</b> BPM/s</p></div>
+          <div><h3>短期波動 <small>15 s</small></h3><p><b id="hrVolatility">—</b> BPM</p></div>
+          <div class="history">
+            <div class="plot">
+              <canvas id="trace" aria-label="最近三十秒的原始值與平滑心率"></canvas>
+              <span id="waiting">等待心率訊號</span>
+            </div>
+            <div class="axis"><span>−30 s</span><span>現在</span></div>
+          </div>
+        </div>
+        <div class="heartActions">
+          <span class="stats">原始值 <b id="raw">—</b> BPM <i></i> 有效讀數 <b id="count">0</b> <i></i> 上次接收 <b id="age">—</b></span>
+          <span id="hint">手錶按 Start 後，讓 iPhone 的 HeartCast 保持在前景。</span>
+          <button id="calibrate" disabled>設定目前心率為基準</button>
+        </div>
+      </section>
       <section class="studio">
         <div>
           <div class="heading">
@@ -69,12 +113,12 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h4l6-5v16l-6-5H2zM16 8q4 4 0 8m3-11q7 7 0 14"/></svg>
             <span id="soundLabel">開啟泛音</span>
           </button>
-          <button id="audition">試聽一次</button>
+          <button id="audition">試聽泛音</button>
         </div>
       </section>
       <footer>
-        <span id="hint">正面面向鏡頭，讓雙肩與手腕入鏡。影像只在本機處理。</span>
-        <a href="./heart.html" target="_blank" rel="noopener">心率監測 ↗</a>
+        <span id="cameraHint">正面面向鏡頭，讓雙肩與手腕入鏡。影像只在本機處理。</span>
+        <a href="./heart.html" target="_blank" rel="noopener">獨立心率測試 ↗</a>
       </footer>
     </main>
   </body>
