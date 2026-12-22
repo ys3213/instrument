@@ -217,3 +217,8 @@ footer { padding: 14px 0 }
 .selector {flex-wrap:wrap; gap:12px}
 .now {min-width:360px}
 @media(max-width:700px){ .now {min-width:0} .selector select {max-width:42%} }
+
+#resetAudio { white-space: nowrap; background: transparent; color: #515355; border-color: #d3d4d5; padding: 0 12px; height: 33px; font-size: 13px }
+#resetAudio:hover:enabled { color: #111; background: #f3f4f4 }
+#resetAudio:disabled { opacity: .45 }
+.transport { flex-wrap: wrap }

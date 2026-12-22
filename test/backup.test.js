@@ -28,7 +28,7 @@ test('near and far endpoints remain distinct across timbres and breathing', () =
         assert.ok(fx.reverb <= last)
         last=fx.reverb
         if(i===0) {
-          assert.ok(Math.abs(fx.reverb-.82)<1e-6 && fx.shimmer>=.39)
+          assert.ok(Math.abs(fx.reverb-.48)<1e-6 && fx.shimmer>=.39)
           assert.ok(fx.filter<.6)
         }
         if(i===100) {

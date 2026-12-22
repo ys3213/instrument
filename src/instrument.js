@@ -1,5 +1,7 @@
+import { unit, lookAhead } from './audio-safety.js'
+import { sectionDue } from './sections.js'
 import { HeartbeatClock } from './heartbeat.js'
-import { compose, evolve, riseNotes, score, tempoFor, tensionFor } from './arrangements.js'
+import { compose, evolve, changeWorld, riseNotes, score, tempoFor, tensionFor } from './arrangements.js'
 import { createVoices } from './voices.js'
 import { loadSamples } from './samples.js'
 import { createRack, fxTargets } from './rack.js'
@@ -19,24 +21,45 @@ export async function createInstrument(ctx, onBeat, volume = .6, first = compose
   let lastHeart = null
   let lastFrame = -Infinity, lastFX = -Infinity
   let lastSwing = -Infinity, queuedFill = false
-  let nextGrid = -Infinity
+  const grids = []
+  let run, liveAuto=false, lastChange, previousWorld
+  let heard={ song, bar:0, position:0 }, upcoming
+  function playing() {
+    if (upcoming && ctx.currentTime >= upcoming.at) {
+      heard=upcoming
+      upcoming=null
+    }
+    return heard
+  }
   let ending = false
-  let position = 0, barNumber = 0
+  let position = 0
 
-  function rise(t, slice) {
-    if (!rack.fill(t, slice)) return
-    riseNotes(song.chords[position]).forEach((note, i) => {
-      const event = { voice: 'harp', accent: true, note, gain: .15 + .022 * i, length: 2.2 }
-      voices.play(event, t + slice * i * .52, slice, song.id, .95)
-    })
+  // 每格只排兩音。跨過小節線後以新和弦繼續向上，不沿用前一小節的音高。
+  function rise(grid) {
+    const { t, slice, chord, step } = grid
+    if (queuedFill) {
+      queuedFill=false
+      if (rack.fill(t,slice)) run={ count:0, last:59 }
+    }
+    if (!run) return
+    const pair=riseNotes(chord,run.last).slice(0,2)
+    for (const [i,note] of pair.entries()) {
+      const length=Math.min(2.2, 16-step-i*.52-.09)
+      const event={ voice:'harp', accent:true, note, gain:.15+.022*run.count, length }
+      voices.play(event,t+slice*i*.52,slice,grid.style,.95)
+      run.last=note
+      run.count++
+    }
+    if (run.count===6) run=null
   }
 
   function requestFill() {
-    if (ending || ctx.currentTime - lastSwing < .48) return
-    // 即使排程器已提前送出下一格的音符，過門仍可趕上同一個拍點。
-    if (nextGrid > ctx.currentTime + .004) rise(nextGrid, 15 / clock.bpm)
-    else queuedFill = true
-    lastSwing = ctx.currentTime
+    const now=ctx.currentTime
+    if (ending || now - lastSwing < .48 || run) return
+    lastSwing=now
+    queuedFill=true
+    // 180 ms 的預排窗可能已經包含兩格，從最近仍趕得上的一格開始。
+    for (const grid of grids) if (grid.t > now+.004) rise(grid)
   }
 
   function gesture(input) {
@@ -51,67 +74,89 @@ export async function createInstrument(ctx, onBeat, volume = .6, first = compose
     if (tick % 2) return
     const step = tick / 2 % 16
     const bar = Math.floor(tick / 32)
-    barNumber = bar
+    playing()
     if (step === 0 && pending) {
       song = pending
       pending = null
       barStart = bar
+      lastChange = t
       lastFX = -Infinity
     }
     const phraseBar = (bar - barStart) % 8
-    if (step === 0 && phraseBar === 0 && bar > barStart) song = evolve(song, state)
+    if (step === 0) {
+      previousWorld = null
+      if (phraseBar === 0 && bar > barStart) song = evolve(song, state, !liveAuto)
+      if (!liveAuto || lastChange == null) lastChange=t
+      if (liveAuto && !ending && phraseBar%2===0 && sectionDue(t-lastChange,clock.bpm,false)) {
+        previousWorld=song
+        song=changeWorld(song,state,bar)
+        lastChange=t
+      }
+      // 舞台與控制台只在實際發聲時換和弦／小節，不能提前一個預排窗。
+      upcoming={at:t,song,bar,position:phraseBar%4,liveAuto}
+    }
     const { id } = song
     const slice = 15 / clock.bpm
-    nextGrid = t
     position = (bar - barStart) % 4
     if (step % 4 === 0) {
       rack.duck(t, 4 * slice, id)
       onBeat(t, true)
     }
-    if (queuedFill && !ending) {
-      rise(t, slice)
-      queuedFill = false
-    }
+    const grid={ t,slice,chord:song.chords[position],step,style:id }
+    while (grids.length && grids[0].t <= ctx.currentTime) grids.shift()
+    grids.push(grid)
+    if (!ending) rise(grid)
     const variation = 2 * Math.random() - 1
     const notes = score(song, phraseBar, step, motion, heat, variation)
+    // 第一小節交叉配器。兩邊都用本小節和聲，低音與鼓只排一次。
+    if (previousWorld && previousWorld.world !== song.world) {
+      const blend=(step+2)/18
+      const old=score(previousWorld,phraseBar,step,motion,heat,variation)
+      const pitched=n=>!['bass','drum','arp'].includes(n.voice)
+      for (const event of notes) if (pitched(event)) event.gain*=blend
+      for (const event of old) if (pitched(event)) notes.push({...event,gain:event.gain*(1-blend)})
+    }
     let finger = 0
     for (const event of notes) {
       // 鼓與低音維持共同拍點，鍵盤微幅錯開，保留手指觸鍵次序。
       const keys = ['grand','ep','harp'].includes(event.voice)
       const swing = step % 2 ? song.swing * slice : 0
-      const offset = keys ? finger++ * .008 : 0
+      const offset = keys ? (finger++ % 4) * .008 : 0
       event.gain *= 1 + variation * .055
       voices.play(event, t + swing + offset, slice, id, body.postureSpread ?? .42, song.world)
     }
   }
 
-  function schedule(heart, ratio = 1, audition = false) {
+  function schedule(heart, ratio = 1, audition = false, automatic = false) {
+    liveAuto = automatic && !song.lockedWorld
     const now = ctx.currentTime
     if (now - lastFrame > .45) body = {}
     // 退出覆寫後僅沿用真實讀數，沒有手錶時恢復律動的試奏速度。
-    if (heart.hr != null && !heart.simulated) lastHeart = heart.hr
+    if (Number.isFinite(heart.hr) && heart.hr>0 && !heart.simulated) lastHeart = heart.hr
     const target = tempoFor(heart.hr ?? lastHeart, ratio, song.bpm)
     const bpm = clock.bpm == null ? target : clock.bpm + .065 * (target - clock.bpm)
     if (now - lastFX >= .042) {
       lastFX = now
       heat += .1 * (tensionFor(heart) - heat)
-      const activity = audition ? .64 : body.motionEnergy ?? 0
+      const activity = audition ? .64 : unit(body.motionEnergy)
       motion += (activity > motion ? .46 : .095) * (activity - motion)
-      const breath = body.breathPhase ?? .5
+      const breath = unit(body.breathPhase,.5)
       voices.breathe(breath)
       rack.adjust(fxTargets(song.id, motion, breath, body.proximity ?? .5, heat, song.world), bpm)
     }
-    clock.advance(now, bpm, playStep, .055)
+    clock.advance(now, bpm, playStep, lookAhead)
   }
 
   return {
     gesture, schedule, clock, requestFill,
     analyser: rack.analyser, volume: rack.volume, audition: voices.blink,
-    get bar() { return barNumber },
-    get song() { return song },
+    get bar() { return playing().bar },
+    get barTime() { return playing().at },
+    get liveAuto() { return playing().liveAuto },
+    get song() { return playing().song },
     updateState(input) { state = input },
     get pending() { return pending },
-    get chordIndex() { return position },
+    get chordIndex() { return playing().position },
     get fx() { return rack.state() },
     get hasHeart() { return lastHeart != null },
     missing: samples.missing,

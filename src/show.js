@@ -50,6 +50,7 @@ export function createShow() {
     },
     beat(delay) { bus.postMessage({type:'beat',at:Date.now()+Math.max(0,delay)}) },
     fade() { fadeAt=Date.now() },
+    detachAudio() { read=null },
     stop() { ended=true; read=null },
     send(engine,heart,body,scene,route) {
       const song=engine?.song
@@ -61,7 +62,7 @@ export function createShow() {
         swingImpulse:body.swingImpulse, blinkPulse:body.blinkPulse,
         wardrobeHue:scene.wardrobeHue, wardrobeSaturation:scene.wardrobeSaturation, warmth:scene.warmth,
         shot:Number(document.getElementById('shot').value), world:song?.world, demo:song?.demo, seed:song?.seed,
-        bar:engine?.bar, bpm:engine?.clock.bpm, chord:song?.chords[engine.chordIndex],
+        bar:engine?.bar, barTime:engine?.barTime, liveAuto:engine?.liveAuto, bpm:engine?.clock.bpm, chord:song?.chords[engine.chordIndex],
         ambientLight:scene.ambientLight, hrVolatility:heart.hrVolatility,
         riser:engine?.fx.riser, id:song?.id, mode:song?.mode,
         fingerprint:song ? fingerprint(song,engine.clock.bpm) : '',

@@ -1,3 +1,4 @@
+import { bounded, unit } from './audio-safety.js'
 import { worlds, worldFor, randomStream, orchestration, ornaments } from './worlds.js'
 
 // 鼓、低音與和弦的落點以十六分音符為單位。低音每筆為落點、半音偏移、時長。
@@ -35,12 +36,13 @@ export const styles = {
 }
 
 export function tempoFor(hr, ratio, fallback) {
-  return Math.min(136, Math.max(72, (hr ?? fallback) * ratio))
+  const source = Number.isFinite(hr) && hr>0 ? hr : bounded(fallback, 55, 165, 100)
+  return bounded(source * bounded(ratio,.5,2,1), 72, 136, 100)
 }
 
 export function tensionFor(heart) {
-  return Math.min(1, Math.max(0, .18 + (heart.hrOffset ?? 0) / 40 +
-    (heart.hrDelta ?? 0) * .44 + (heart.hrVolatility ?? 0) * .012))
+  return unit(.18 + bounded(heart.hrOffset,-200,200,0)/40 +
+    bounded(heart.hrDelta,-10,10,0)*.44 + bounded(heart.hrVolatility,0,100,0)*.012)
 }
 
 // 旋律、低音和鼓在靜止時仍完整演奏，動作打開加花與高音層。
@@ -49,9 +51,15 @@ export function score(style, bar, step, motion, tension, variation = 0) {
   const { id } = style
   const i = bar % style.chords.length
   const [root, ...chord] = style.chords[i]
+  motion = unit(motion)
+  tension = unit(tension)
   const busy = .24 + motion * .75 + tension * .25
   const notes = []
-  const add = (voice, note, length, gain) => notes.push({ voice, note, length, gain })
+  const add = (voice, note, length, gain) => {
+    // 換和弦前先收回跨線加花，保留短釋音和空間尾韻。
+    if (voice !== 'drum') length = Math.min(length, 16 - step - .18)
+    notes.push({ voice, note, length, gain })
+  }
   const quiet = id === 'drift' || id === 'nocturne'
   if (step === 0) {
     chord.forEach(n => add(style.bed, n, 15, style.world === 'choir' ? .105 : .045))
@@ -126,17 +134,24 @@ function harmony(scale, key, progression, bright) {
   return { chords, changes }
 }
 
-export function riseNotes(chord) {
+export function riseNotes(chord, after = 59) {
   const pcs = chord.slice(1).map(n => n % 12)
-  return Array.from({ length: 24 }, (_, i) => 60 + i).filter(n => pcs.includes(n % 12)).slice(0, 6)
+  return Array.from({ length: 24 }, (_, i) => after + 1 + i).filter(n => pcs.includes(n % 12)).slice(0, 6)
 }
 
 // 由穩定的音階輪廓生成八小節問答。強拍和句尾落回目前和弦。
 function melody(scale, key, chords, shape, timing, lift) {
   const pool = Array.from({ length: 19 }, (_, i) => 60 + key + scale[i % 7] + 12 * Math.floor(i / 7) - 12)
+  // 五聲經過音仍須在調式內，且不能緊貼當前和弦半音。
+  const pentatonic = scale[2]===3 ? [0,3,5,7,10] : [0,2,4,7,9]
   const center = pool.findIndex(n => n >= 67)
   return Array.from({ length: 8 }, (_, bar) => {
-    const tones = chords[bar % 4].slice(1).map(n => n % 12)
+    const [root,...voicing] = chords[bar % 4]
+    const tones = voicing.map(n => n % 12)
+    const safe = n => {
+      const passing = pentatonic.includes(wrap(n-key,12)) || wrap(n-root,12)===2
+      return passing && tones.every(pc => ![1,11].includes(wrap(n-pc,12)))
+    }
     const answer = bar % 2 === 1
     const grid = answer ? [0, 5, 8, 12] : timing
     return grid.map((step, i) => {
@@ -145,7 +160,7 @@ function melody(scale, key, chords, shape, timing, lift) {
       const degree = center + contour + (bar >= 4 && i > 1 ? lift : 0)
       const target = pool[Math.max(0, Math.min(pool.length - 1, degree))]
       const stable = i === 0 || end || step % 4 === 0
-      const options = pool.filter(n => n >= 64 && n <= 82 && (!stable || tones.includes(n % 12)))
+      const options = pool.filter(n => n >= 64 && n <= 82 && (tones.includes(n % 12) || (!stable && safe(n))))
       const pitch = options.reduce((a,b) => Math.abs(a-target) < Math.abs(b-target) ? a : b)
       return [step, pitch, ((grid[i+1] ?? 16) - step) * (end ? .97 : .79)]
     })
@@ -178,7 +193,7 @@ export function compose(state = {}, forced, previous, lockedWorld, seed = Math.f
 }
 
 // 保留調性、鼓組和主題開頭，替換一個和弦、動機轉折與後半段節奏。
-export function evolve(song, state) {
+export function evolve(song, state, autoWorld = true) {
   const [scale, library] = modes[song.mode]
   const cycle = song.cycle + 1
   const position = 1 + cycle % 3
@@ -194,9 +209,16 @@ export function evolve(song, state) {
   shape[i] = wrap(shape[i] + (moving ? 1 : -1), 7)
   const timing = choose(rhythms.filter(t => t !== song.timing))
   const hook = melody(scale, song.key, chords.chords, shape, timing, state.stress > .5 ? 2 : -1)
-  const world = song.lockedWorld ?? (cycle % 2 === 1 ?
+  const world = song.lockedWorld ?? (autoWorld && cycle % 2 === 1 ?
     worldFor(state, song.id, randomStream(song.seed + cycle)) : song.world)
   return { ...song, ...chords, progression, shape, timing, hook, cycle, ...orchestration(world) }
+}
+
+// 自動段落保持相同的調、和弦、拍型與主題，只換配器，排除上一個音色。
+export function changeWorld(song, state, bar) {
+  if (song.lockedWorld) return song
+  const next = worldFor(state, song.id, randomStream(song.seed + bar), song.world)
+  return { ...song, ...orchestration(next) }
 }
 
 export function fingerprint(song, bpm) {

@@ -85,13 +85,13 @@ export function createRenderer(canvas) {
     if (name==='particles') {
       gl.enable(gl.BLEND)
       gl.blendFunc(gl.SRC_ALPHA,gl.ONE)
-      gl.drawArrays(gl.POINTS,0,u.focus ? 512*384 : 256*256)
+      gl.drawArrays(gl.POINTS,0,u.focus ? 288*224 : 256*256)
       gl.disable(gl.BLEND)
     } else gl.drawArrays(gl.TRIANGLES,0,3)
     out?.reverse()
   }
   function resize() {
-    const scale=Math.min(devicePixelRatio,Math.sqrt(pixels/(innerHeight*innerWidth)))
+    const scale=Math.min(1.5, devicePixelRatio,Math.sqrt(pixels/(innerHeight*innerWidth)))
     const w=Math.max(1,Math.round(innerWidth*scale)), h=Math.max(1,Math.round(innerHeight*scale))
     if (F.length && canvas.width===w && canvas.height===h) return
     canvas.width=w

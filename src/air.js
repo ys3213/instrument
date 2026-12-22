@@ -1,9 +1,10 @@
+import { unit, exponential } from './audio-safety.js'
 // 0 對應遠景，1 對應近景。兩個輸出與控制台共用同一個映射。
 export function space(proximity) {
-  const near = proximity ?? .5
+  const near = unit(proximity, .5)
   // S 曲線放大中距離的改變，避免必須貼住鏡頭才能聽見乾聲。
   const close = near * near * (3 - 2 * near)
-  return { wet: .05 + .77 * (1 - close), close, zoom: .72 + .72 * near }
+  return { wet: .05 + .43 * (1 - close), close, zoom: .72 + .72 * near }
 }
 
 // 獨立試聽也走同一個無音高氣刷聲。
@@ -14,7 +15,11 @@ export function createBrush(ctx, destination) {
   const reverb = ctx.createConvolver()
   reverb.buffer = roomImpulse(ctx)
   source.connect(dry).connect(destination)
-  source.connect(reverb).connect(wet).connect(destination)
+  const highpass=ctx.createBiquadFilter(), preDelay=ctx.createDelay(.1)
+  highpass.type='highpass'
+  highpass.frequency.value=280
+  preDelay.delayTime.value=.045
+  source.connect(highpass).connect(preDelay).connect(reverb).connect(wet).connect(destination)
   function setDistance(proximity) {
     const mix = space(proximity).wet
     dry.gain.setTargetAtTime(1 - mix, ctx.currentTime, .08)
@@ -44,11 +49,11 @@ export function brushedAir(ctx, out, noise = noiseBuffer(ctx)) {
     brush.type = 'bandpass'
     brush.Q.value = .85
     brush.frequency.setValueAtTime(2650, t)
-    brush.frequency.exponentialRampToValueAtTime(1150, t + .23)
+    exponential(brush.frequency, 1150, t + .23)
     const level = ctx.createGain()
     level.gain.setValueAtTime(0, t)
     level.gain.linearRampToValueAtTime(.0445, t + .034)
-    level.gain.exponentialRampToValueAtTime(.00001, t + .32)
+    exponential(level.gain, .00001, t + .32)
     source.connect(brush).connect(level).connect(out)
     source.start(t, .28, .33)
   }

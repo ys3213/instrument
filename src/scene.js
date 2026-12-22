@@ -45,12 +45,14 @@ export function sceneColors(pixels, w, h, pose, previous) {
 }
 
 export function sense(heart, body, scene = {}) {
-  const stress = heart.hr == null ? null : clamp((heart.hr - 58) / 78 +
-    .22 * (heart.hrDelta ?? 0) + (heart.hrOffset ?? 0) / 100)
-  const motion = body.motionEnergy
-  const { wardrobeHue: hue, wardrobeSaturation: sat, ambientLight: light, warmth } = scene
+  const finite = n => Number.isFinite(n) ? n : null
+  const stress = !Number.isFinite(heart.hr) ? null : clamp((heart.hr - 58) / 78 +
+    .22 * (finite(heart.hrDelta) ?? 0) + (finite(heart.hrOffset) ?? 0) / 100)
+  const motion = finite(body.motionEnergy)
+  const hue=finite(scene.wardrobeHue), sat=finite(scene.wardrobeSaturation)
+  const light=finite(scene.ambientLight), warmth=finite(scene.warmth)
   const shade = light == null ? '' : warmth > .15 ? '暖光' : warmth < -.15 ? '冷光' : light < .35 ? '暗場' : '柔光'
   const mood = stress > .72 ? '高張力' : motion > .5 ? '律動' : motion > .19 ? '流動' :
     stress == null && motion == null ? '自由試奏' : '沉靜'
-  return { volatility:heart.hrVolatility, stress, motion, light, warmth, hue, sat, label: shade + mood }
+  return { volatility:finite(heart.hrVolatility) ?? 0, stress, motion, light, warmth, hue, sat, label: shade + mood }
 }

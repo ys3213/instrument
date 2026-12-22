@@ -16,7 +16,7 @@ export function randomStream(seed) {
   }
 }
 
-export function worldFor(state, groove, random) {
+export function worldFor(state, groove, random, exclude) {
   const {stress, motion, hue, light, volatility=0, sat, warmth} = state
   const signature = Math.cos((hue ?? 50)*Math.PI/180)*(sat ?? 0)
   const tension=(stress ?? .44)+Math.min(.28,volatility*.027)
@@ -30,8 +30,9 @@ export function worldFor(state, groove, random) {
     micro: .09+tension*flow+(1-brightness)*.16,
     bowed: .16+(1-tension)*.52-signature*.18,
   }
-  let best=-1, result
+  let best=-Infinity, result
   for(const [id,world] of Object.entries(worlds)){
+    if (id === exclude) continue
     const affinity=world.groove===groove ? .56 : 0
     const value=weights[id]+affinity+random()*.94
     if(value>best){best=value;result=id}

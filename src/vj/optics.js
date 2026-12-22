@@ -79,7 +79,7 @@ ${common}
 out vec4 tint;
 void main(){
   int id=gl_VertexID;
-  vec2 key=vec2(float(id%512),float(id/512));
+  vec2 key=vec2(float(id%288),float(id/288));
   float r=hash(key);
   float shine=hash(key.yx+.44);
   float amp=0.,size=1.;
@@ -95,7 +95,7 @@ void main(){
     amp=smoothstep(0.,.11,pt.w)*(.13+.65*density+rise*.42)*(.28+.72*r)*(1.+sound.z);
     color=mix(cold,vec3(1.),z);
   }else{
-    vec2 seed=(key+vec2(r,shine)*.46)/vec2(512.,384.);
+    vec2 seed=(key+vec2(r,shine)*.46)/vec2(288.,224.);
     float travelZ=travel*.32;
     vec2 ground=vec2((seed.x-.5)*27.,fract(seed.y-travelZ/18.)*18.);
     vec2 p=ground+vec2(0.,travelZ);

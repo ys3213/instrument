@@ -1,3 +1,4 @@
+import { unit, bounded, exponential } from './audio-safety.js'
 import { modal, vowel } from './resonance.js'
 import { noiseBuffer, brushedAir } from './air.js'
 
@@ -15,14 +16,14 @@ function analog(ctx, out, kind, pitch, time, life, gain, width, acid = false, so
   const level = ctx.createGain()
   level.gain.setValueAtTime(0, time)
   level.gain.linearRampToValueAtTime(gain, time + attack)
-  level.gain.exponentialRampToValueAtTime(gain * (pad ? .82 : bass ? .56 : .13), time + life)
-  level.gain.exponentialRampToValueAtTime(.00001, stop)
+  exponential(level.gain, gain * (pad ? .82 : bass ? .56 : .13), time + life)
+  exponential(level.gain, .00001, stop)
   const filter = ctx.createBiquadFilter()
   filter.Q.value = acid ? 9 : pluck ? 3 : -.5
   const f = hz(pitch)
   const top = acid ? f * 19 : bass ? f * 5 : pad ? 1400 : f * 6
   filter.frequency.setValueAtTime(Math.min(top, 9600), time)
-  filter.frequency.exponentialRampToValueAtTime(bass ? f * 1.9 : pad ? 760 : f * 1.6, time + Math.min(life, acid ? .135 : .61))
+  exponential(filter.frequency, bass ? f * 1.9 : pad ? 760 : f * 1.6, time + Math.min(life, acid ? .135 : .61))
   filter.connect(level).connect(out)
   const detune = bass ? 2 : pad ? 9 : 5
   for (const [i, amount] of [-1,0,1].entries()) {
@@ -47,7 +48,7 @@ function fallbackDrum(ctx, out, noise, name, t, gain, soft = false) {
   const stop = t + (kick ? .46 : snare ? .26 : .14)
   envelope.gain.setValueAtTime(0, t)
   envelope.gain.linearRampToValueAtTime(gain * .82, t + (soft ? .024 : .004))
-  envelope.gain.exponentialRampToValueAtTime(.00001, stop)
+  exponential(envelope.gain, .00001, stop)
   envelope.connect(out)
   const src = ctx.createBufferSource()
   src.buffer = noise
@@ -62,7 +63,7 @@ function fallbackDrum(ctx, out, noise, name, t, gain, soft = false) {
     const drum = ctx.createOscillator()
     drum.type = 'triangle'
     drum.frequency.setValueAtTime(kick ? 142 : 290, t)
-    drum.frequency.exponentialRampToValueAtTime(kick ? 51 : 158, t + .057)
+    exponential(drum.frequency, kick ? 51 : 158, t + .057)
     drum.connect(envelope)
     drum.start(t)
     drum.stop(stop)
@@ -84,7 +85,11 @@ export function createVoices(ctx, rack, samples) {
 
   let breath=.5
   function play({ voice, note, gain, length, accent }, t, sixteenth, style, spread, world) {
-    const duration = length * sixteenth
+    if (!Number.isFinite(t) || t<0 || !Number.isFinite(gain) || gain<=0) return
+    if (voice !== 'drum' && (!Number.isInteger(note) || note<12 || note>108)) return
+    gain = bounded(gain,.0001,1,.1)
+    spread = unit(spread,.42)
+    const duration = bounded(length * sixteenth,.035,6,.15)
     const width = .26 + spread * .69
     const soft=accent || ['arp','water','mallet','lift','reply','pluck','tine','tick'].includes(voice)
     const out=soft ? rack.accent : rack.music
@@ -126,7 +131,7 @@ export function createVoices(ctx, rack, samples) {
       }
     } else if (voice === 'bass') {
       analog(ctx, rack.bass, voice, note, t, duration, gain, 0, world === 'micro')
-      if (world === 'rhodes') samples.play('ep', note, t, duration, .12, 1750)
+      if (world === 'rhodes') samples.play('ep', note, t, duration, .12, 1750, rack.bass)
     } else if (voice === 'pad' || voice === 'arp') {
       const octave = voice === 'arp' && spread < .32 ? -12 : 0
       const layered = voice === 'arp' && samples.play('harp', note + octave, t, duration, gain * .92, 4600, rack.accent)
@@ -139,6 +144,7 @@ export function createVoices(ctx, rack, samples) {
     }
   }
   function breathe(phase) {
+    phase = unit(phase,.5)
     breath=phase
     level.gain.setTargetAtTime(.019 * phase ** 2, ctx.currentTime, .08)
     band.frequency.setTargetAtTime(1200 + 3200 * phase, ctx.currentTime, .08)

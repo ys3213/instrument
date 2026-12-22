@@ -1,3 +1,4 @@
+import { unit, exponential } from './audio-safety.js'
 const hz = note => 440 * 2 ** ((note-69)/12)
 
 // 敲擊激發的阻尼模態。長弓金屬使用非整數泛音與細小的彎音。
@@ -17,7 +18,7 @@ export function modal(ctx,out,note,t,life,amp,width,water=false) {
     src.detune.linearRampToValueAtTime(0,t+(water ? .41 : .027))
     env.gain.setValueAtTime(0,t)
     env.gain.linearRampToValueAtTime(amp*weight,t+(water ? .16 : .023))
-    env.gain.exponentialRampToValueAtTime(.00001,stop)
+    exponential(env.gain, .00001,stop)
     src.connect(env).connect(pan).connect(out)
     src.start(t)
     src.stop(stop+.01)
@@ -26,12 +27,13 @@ export function modal(ctx,out,note,t,life,amp,width,water=false) {
 
 // 雙簧片激勵三個並聯共振峰，在 oo、ah、ee 之間過渡。
 export function vowel(ctx,out,note,t,life,amp,width,breath) {
+  breath=unit(breath,.5)
   const env=ctx.createGain()
   const end=t+life+.56
   env.gain.setValueAtTime(0,t)
   env.gain.linearRampToValueAtTime(amp,t+Math.min(life*.38,.31))
   env.gain.linearRampToValueAtTime(.78*amp,t+life)
-  env.gain.exponentialRampToValueAtTime(.00001,end)
+  exponential(env.gain, .00001,end)
   for(const sign of [-1,1]) {
     const voice=ctx.createOscillator(), pan=ctx.createStereoPanner()
     voice.type='sawtooth'

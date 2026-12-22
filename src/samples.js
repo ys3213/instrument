@@ -1,3 +1,4 @@
+import { unit, bounded, exponential } from './audio-safety.js'
 import { Sampler } from 'smplr'
 
 const banks = {
@@ -52,6 +53,10 @@ export async function loadSamples(ctx, music, drums) {
     missing,
     // 取豎琴延音的一小段，避開撥弦起音。相鄰顆粒以淡入淡出疊合。
     grain(pitch, t, duration, gain, width, bank='harp', reverse=false) {
+      if (!Number.isFinite(t) || t<0 || !Number.isFinite(pitch)) return false
+      duration = bounded(duration,.035,6,.15)
+      gain = unit(gain)
+      width = unit(width)
       const harp = parts[bank]
       if (!harp) return false
       const closest = Object.keys(harp.buffers).map(Number)
@@ -79,14 +84,19 @@ export async function loadSamples(ctx, music, drums) {
       source.stop(t + duration)
       return true
     },
-    play(bank, pitch, time, duration, gain, cutoff, accent) {
+    play(bank, pitch, time, duration, gain, cutoff, destination) {
+      if (!Number.isFinite(time) || time<0 || !Number.isFinite(gain) || gain<=0) return false
+      if (bank !== 'drum' && !Number.isFinite(pitch)) return false
+      duration = bounded(duration,.035,6,.15)
+      gain = bounded(gain,.0001,1,.1)
+      cutoff = bounded(cutoff,80,16000,6500)
       const part = parts[bank]
       if (!part) return false
       if (bank === 'drum' && !part.buffers[pitch]) return false
       if (bank !== 'drum' && !Object.keys(part.buffers).some(n => Math.abs(n - pitch) <= 5)) return false
-      // smplr 的單次 start 沒有獨立 attack 覆寫。加花使用同批解碼後的取樣，
+      // smplr 的單次 start 沒有獨立 attack 覆寫。加花與低音疊層使用同批解碼後的取樣，
       // 每個音各自淡入，避免一個新事件切掉前一音的殘響。
-      if (accent) {
+      if (destination) {
         const key = bank === 'drum' ? pitch : Object.keys(part.buffers)
           .sort((a,b)=>Math.abs(a-pitch)-Math.abs(b-pitch))[0]
         const src=ctx.createBufferSource(), level=ctx.createGain()
@@ -96,8 +106,10 @@ export async function loadSamples(ctx, music, drums) {
         level.gain.setValueAtTime(0,time)
         level.gain.linearRampToValueAtTime(gain,time+.020)
         level.gain.setValueAtTime(gain,time+duration)
-        level.gain.exponentialRampToValueAtTime(.00001,end)
-        src.connect(level).connect(accent)
+        exponential(level.gain, .00001,end)
+        const tone=ctx.createBiquadFilter()
+        tone.frequency.value=bounded(cutoff,80,16000,6500)
+        src.connect(tone).connect(level).connect(destination)
         src.start(time)
         src.stop(end)
         return true

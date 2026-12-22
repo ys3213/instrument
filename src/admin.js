@@ -1,3 +1,4 @@
+import { unit } from './audio-safety.js'
 import { createBackup } from './backup.js'
 import { createShow } from './show.js'
 import { readHeart } from './monitor.js'
@@ -59,6 +60,8 @@ function render() {
 
 // 單色等高線僅供管理端預覽取景，沒有輸入時保持靜止。
 function drawField(zoom) {
+  const rect = el('field').getBoundingClientRect()
+  if (!rect.width || rect.top > innerHeight || rect.bottom < 0) return
   const ctx = el('field').getContext('2d')
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, 1280, 800)
@@ -68,11 +71,11 @@ function drawField(zoom) {
   const energy = values.motionEnergy ?? 0
   const { sin, cos, PI } = Math
   ctx.lineWidth = 1.1
-  for (let i = 0; i < 88; i++) {
+  for (let i = 0; i < 88; i+=2) {
     const t = i / 87
     ctx.beginPath()
     ctx.strokeStyle = 'rgba(247,248,250,' + (.13 + .63 * sin(t * PI)) + ')'
-    for (let j = 0; j <= 280; j++) {
+    for (let j = 0; j <= 280; j+=2) {
       const x = (j - 140) * 7
       const u = x / 160 + t * 2.1
       const y = (t - .5) * 460 + (94 + energy * 64) * sin(u + breath) +
@@ -207,7 +210,7 @@ el('half').onclick = () => subdivision(.5)
 el('single').onclick = () => subdivision(1)
 el('double').onclick = () => subdivision(2)
 el('volume').oninput = event => {
-  const value = event.target.valueAsNumber
+  const value = unit(event.target.valueAsNumber/100,.6)*100
   el('percent').textContent = value + '%'
   instrument?.volume(value / 100)
   previewLevel?.gain.setTargetAtTime(value / 100, audio.currentTime, .015)
@@ -242,9 +245,41 @@ function display() {
   if (instrument) animation = requestAnimationFrame(display)
 }
 
+let recovering = null
+function alertAudio(message) {
+  el('audioNotice').textContent = message
+  el('audioNotice').hidden = false
+}
+
+// 系統睡眠或切換 HDMI 可能暫停音訊。不要在淡出、關閉或重建時喚醒舊節點。
+async function watchAudio() {
+  const ctx = audio
+  if (!instrument || fading || !ctx || el('play').disabled) return
+  if (ctx.state === 'closed') {
+    alertAudio('音訊已關閉，請按「重置音訊」。')
+    return
+  }
+  if (ctx.state === 'running') return
+  alertAudio('音訊暫停，正在恢復。若持續無聲，請按「重置音訊」。')
+  if (recovering === ctx) return
+  recovering = ctx
+  try {
+    await ctx.resume()
+    if (audio === ctx && ctx.state === 'running') el('audioNotice').hidden = true
+  } catch {
+    if (audio === ctx) alertAudio('瀏覽器未允許自動恢復，請按「重置音訊」。')
+  } finally {
+    if (recovering === ctx) recovering = null
+  }
+}
+setInterval(watchAudio, 1000)
+
 function schedule() {
+  if (!instrument || audio.state !== 'running') return
   const preview = fullPreview && !input.demoBody
-  instrument.schedule(heart, ratio, preview)
+  const liveAuto = !input.demoHeart && !input.demoBody && !el('world').value &&
+    !el('styles').value && el('shot').value === '0'
+  instrument.schedule(heart, ratio, preview, liveAuto)
   const bpm = instrument.clock.bpm
   const status = (input.demoHeart ? '模擬 ' : heart.hr ? '' : instrument.hasHeart ? '沿用 ' : '試奏 ') + bpm.toFixed(1) + ' BPM'
   const samples = instrument.missing.length ? '合成補位 ' + instrument.missing.length : '本機取樣'
@@ -257,6 +292,8 @@ function finish() {
   clearInterval(timer)
   clearTimeout(endingTimer)
   cancelAnimationFrame(animation)
+  recovering = null
+  el('resetAudio').disabled = true
   if (instrument) { show.stop(); instrument.dispose() }
   else audio?.close()
   panel.reset()
@@ -273,21 +310,41 @@ function finish() {
   display()
 }
 
-el('play').onclick = async () => {
+// 手動救援會重建音訊圖，沿用目前曲子、音量、倍率、感測與投影視窗。
+el('resetAudio').onclick = () => {
+  if (!instrument || fading || el('play').disabled) return
+  const song = instrument.pending ?? instrument.song
+  const audible = el('sound').ariaPressed === 'true'
+  clearInterval(timer)
+  cancelAnimationFrame(animation)
+  show.detachAudio()
+  instrument.dispose()
+  instrument = audio = recovering = null
+  startAudio(song, audible)
+}
+
+el('play').onclick = () => {
+  el('resetAudio').disabled = true
   panel.lock(true)
   if (instrument) {
     fading = true
     show.fade()
     instrument.fadeOut()
     clearInterval(timer)
-    timer = setInterval(() => instrument.schedule(heart, ratio, fullPreview && !input.demoBody), 18)
+    timer = setInterval(() => { if (audio.state === 'running') instrument.schedule(heart, ratio, fullPreview && !input.demoBody) }, 18)
     el('fill').disabled = el('resense').disabled = true
     el('tempo').textContent = '淡出中'
     el('play').disabled = el('sound').disabled = el('audition').disabled = true
     endingTimer = setTimeout(finish, 4050)
     return
   }
-  el('play').disabled = true
+  startAudio()
+}
+
+async function startAudio(song, audible = true) {
+  panel.lock(true)
+  el('resetAudio').disabled = true
+  el('play').disabled = el('fill').disabled = true
   el('audioNotice').hidden = true
   el('audition').disabled = el('sound').disabled = el('resense').disabled = true
   el('source').textContent = '載入音色中…'
@@ -300,7 +357,7 @@ el('play').onclick = async () => {
     }
     await prepareSound()
     const { createInstrument } = await import('./instrument.js')
-    const initial = panel.begin(heart, values, scene)
+    const initial = song ?? panel.begin(heart, values, scene)
     instrument = await createInstrument(audio, beat, el('volume').valueAsNumber / 100, initial)
     // 演奏中鏡頭斷線時收回到基礎律動，不會突然開啟試聽的所有聲部。
     show.start(instrument)
@@ -311,7 +368,8 @@ el('play').onclick = async () => {
     el('audition').disabled = el('sound').disabled = el('resense').disabled = el('fill').disabled = false
     instrument.volume(el('volume').valueAsNumber / 100)
     instrument.gesture({ ...values, blink: false, swing: false, motionEnergy: 0 })
-    soundEnabled(true)
+    soundEnabled(audible)
+    el('resetAudio').disabled = false
     el('play').querySelector('span').textContent = '4 秒淡出'
     el('play').querySelector('path').setAttribute('d', 'M5 5h14v14H5Z')
     el('play').disabled = false

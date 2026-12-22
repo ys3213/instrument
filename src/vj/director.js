@@ -1,8 +1,10 @@
+import { sectionDue } from '../sections.js'
 // 固定鏡頭優先。自動模式每輪走遍六幕，由音訊小節而非畫面更新次數決定切點。
 const openings = { analog:2, crystal:4, choir:1, rhodes:3, micro:6, bowed:5 }
 
 export function createDirector(){
   let shot=1, previous=1, start=-10, duration=1, lastBar=0, next=8
+  let lastCut, automatic=false
   let bag=[], seed, demo, manual=0, lastAction=-10, rising=false, heated=false
   function cut(to,t,bar,seconds){
     if (shot!==to) {
@@ -25,6 +27,10 @@ export function createDirector(){
   return (t,data)=>{
     const bar=data.bar ?? Math.floor(t/2.4)
     const lock=data.shot ?? 0
+    const auto=!!data.liveAuto && !lock && Number.isFinite(data.barTime)
+    if (auto && !automatic) lastCut=data.barTime
+    automatic=auto
+    const due=auto ? bar!==lastBar && sectionDue(data.barTime-lastCut,data.bpm,true) : bar>=next
     const hit=(data.riser ?? 0)>.36
     const hot=(data.hrDelta ?? 0)>.55
     const action=(hit&&!rising || hot&&!heated) && t-lastAction>2.1
@@ -35,8 +41,10 @@ export function createDirector(){
       if(lock!==manual) cut(lock,t,bar,.85)
     } else if(manual || data.seed!==seed || data.demo!==demo || bar<lastBar){
       bag=[]
+      lastCut=data.barTime
       cut(openings[data.world] ?? pick(data),t,bar,1.65)
-    } else if (action || bar>=next) {
+    } else if (action || due) {
+      lastCut=data.barTime
       cut(pick(data),t,bar,action ? .64 : 2.5)
     }
     manual=lock
