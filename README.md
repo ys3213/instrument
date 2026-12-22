@@ -163,3 +163,30 @@ npm run dev
 - 開始演奏後，把「靠近程度」從 100% 拉到 0%，各停 3 秒。和聲殘響目標由 5% 變成 82%，短房間與長廳堂交叉淡化。近端開啟高頻、收窄立體聲並增暖 285 Hz。遠端展開八度殘響。主鼓與低音維持輪廓。
 - 琶音、金屬泛音與高頻打擊多留 20 ms 起音，共用 7.1 kHz 低通、延遲、殘響與側鏈。揮動過門會同步折疊與斜向掃描。靠近收束光暈，呼吸控制明暗和時間流速，眨眼留下短暫斜光。
 - 自動設定下，四組預設依序示範晶體、電鋼琴、暖類比、弓弦。手調動作或呼吸只會接管該項的自動起伏。按「回到 Live」恢復感測，下一小節恢復進入預設時的樂曲。手選音色、律動或重新感應會改用新曲。
+
+## 第 6 階段 ｜ GitHub Pages
+
+專案使用 Node 24、npm lockfile 和 Vite 相對 base。三個入口都可從專案子目錄開啟。先在 GitHub 建立空白儲存庫，暫不加 README。在 [Pages 設定](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) 的 Build and deployment → Source 選 GitHub Actions。
+
+若這份本機專案尚未設定 origin，在 Mac 的 zsh 貼上以下指令。提示出現時貼上 GitHub 提供的 HTTPS clone URL，無須把密碼貼進網址。
+
+```zsh
+cd ~/instrument
+read -r "repo_url?貼上新儲存庫 HTTPS URL 並按 Return > "
+git remote add origin "$repo_url" && git push -u origin main
+```
+
+若已有 origin，先用 `git remote -v` 核對，確認無誤只執行 `git push -u origin main`。若空白儲存庫尚無法啟用 Pages，首推後再選 GitHub Actions，在 Actions → Deploy GitHub Pages → Run workflow 選 main 重新執行。
+
+[部署工作流程](.github/workflows/deploy.yml) 依 [GitHub Pages 自訂工作流程](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) 建置，推送 main 時自動測試，只上傳 dist。完成後由 deployment 的網址開啟網站，在尾端加 `admin.html`，再從控制台開啟投影。不要混用 localhost 和 Pages。若使用專案站，URL 通常形如 `https://帳號.github.io/儲存庫名稱/admin.html`。
+
+在乾淨副本中可執行下列建置驗證。已經安裝套件且正在排練時，不要在同一個目錄重跑 npm ci。
+
+```sh
+npm ci
+npm test
+npm run build
+npm run verify:pages
+```
+
+驗證包含三個入口的相對連結、50 個 MP3 與三個 task 的原檔比對、推論 Worker 和 WASM，以及排除私人手冊。若有意新增取樣或模型，記得同步調整 `scripts/verify-pages.mjs` 的數量。部署後第一次開啟，仍應在 Chrome Network 確認音檔和模型走實際站台子目錄，並檢查「本機取樣」「追蹤中」「投影同步中」。

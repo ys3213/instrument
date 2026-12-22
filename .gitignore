@@ -3,3 +3,7 @@ dist/
 .DS_Store
 .playwright-cli/
 output/playwright/
+
+# 本機演出筆記，不推送至公開儲存庫
+/STAGE_GUIDE.md
+/QA_AND_ARCHITECTURE.md

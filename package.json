@@ -6,7 +6,8 @@
     "dev": "vite --strictPort",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test"
+    "test": "node --test",
+    "verify:pages": "node scripts/verify-pages.mjs"
   },
   "devDependencies": {
     "vite": "8.4.2"
