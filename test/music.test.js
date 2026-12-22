@@ -41,7 +41,7 @@ test('tempo follows the selected heart ratio within the musical range', () => {
   assert.ok(tensionFor({ hrDelta: .3, hrOffset: 8 }) > tensionFor({ hrDelta: -.2 }))
 })
 
-test('each generated score has an eight-bar hook, silent hooks at rest and a distinct moving arrangement', () => {
+test('each generated score has an eight-bar hook, audible hooks at rest and a distinct moving arrangement', () => {
   assert.equal(Object.keys(styles).length, 6)
   const patterns = new Set()
   for (const id of Object.keys(styles)) {
@@ -52,7 +52,7 @@ test('each generated score has an eight-bar hook, silent hooks at rest and a dis
         score(style, bar, step, motion, .28)).flat()
       const still = sequence(0)
       const playing = sequence(.85)
-      for (const part of ['pad', 'bass', 'drum', style.keys]) {
+      for (const part of [style.bed, 'bass', 'drum', style.keys]) {
         assert.ok(still.some(event => event.voice === part), id + ' ' + part)
       }
       assert.ok(!still.some(event => event.voice === 'arp'))
@@ -60,7 +60,7 @@ test('each generated score has an eight-bar hook, silent hooks at rest and a dis
       for (const [step, note] of style.hook[bar]) {
         const match = event => event.voice === style.lead && event.note === note
         assert.ok(score(style, bar, step, .85, .28).some(match))
-        assert.ok(!score(style, bar, step, 0, .28).some(match))
+        assert.ok(score(style, bar, step, 0, .28).some(match))
       }
       assert.ok(playing.every(event => event.gain > 0 && event.length > 0))
       pattern.push(playing)
@@ -142,4 +142,18 @@ test('the image gate rejects global brightness changes but sees a local edge', (
   assert.equal(changed(prev, next, .5, .5), false)
   for (let row = 32; row < 40; row++) next[(row * 128 + 64) * 4 + 1] = 160
   assert.equal(changed(prev, next, .5, .5), true)
+})
+
+test('six timbres remain distinct on one groove and a fixed seed repeats the score',()=>{
+  const voices=new Set()
+  for (const world of ['analog','micro','crystal','rhodes','choir','bowed']) {
+    const phrase=compose({},'euphoria',null,world,42)
+    assert.deepEqual(phrase,compose({},'euphoria',null,world,42))
+    assert.equal(evolve(phrase,{}).world,world)
+    const notes=Array.from({length:16},(_,step)=>score(phrase,0,step,0,0)).flat()
+    assert.ok(notes.some(n=>n.voice===phrase.lead))
+    assert.ok(notes.some(n=>n.voice===phrase.keys))
+    voices.add([...new Set(notes.map(n=>n.voice))].sort().join())
+  }
+  assert.equal(voices.size,6)
 })

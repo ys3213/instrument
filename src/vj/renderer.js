@@ -1,6 +1,8 @@
 import { fluid } from './fluid.js'
-import { common, optics, grade, points, spark } from './optics.js'
-import { forms, palette } from './palette.js'
+import { common, composite, grade, points, spark } from './optics.js'
+import { scenes } from './scenes.js'
+import { createDirector } from './director.js'
+import { palette } from './palette.js'
 
 const triangle = `#version 300 es
 out vec2 uv;
@@ -33,10 +35,13 @@ export function createRenderer(canvas) {
     }
     programs[name] = { program, uniforms }
   }
-  for (const [name,code] of Object.entries({ ...fluid, optics, grade })) {
+  for (const [name,code] of Object.entries({ ...fluid, composite, grade })) {
     link(name, triangle, '#version 300 es\n' + common + '\nin vec2 uv; out vec4 frag; void main(){' + code + '}')
   }
+  scenes.forEach((code,i)=>link('scene'+(i+1),triangle,
+    '#version 300 es\n'+common+'\nin vec2 uv;out vec4 frag;\n'+code+'\nvoid main(){frag=vec4(scene(uv),1.);}'))
   link('particles', points, spark)
+  const direct=createDirector()
 
   function buffer(w,h,half=true) {
     const texture = gl.createTexture()
@@ -52,9 +57,9 @@ export function createRenderer(canvas) {
   }
   const pair = (...args) => [buffer(...args),buffer(...args)]
   const V=pair(256,144), P=pair(256,144), C=[buffer(256,144)]
-  const D=pair(896,504), Q=pair(128,128)
-  let F=[], pixels=1750000, check=0, frames=0
-  const u={ time:0, dt:1/60, cell:[1/256,1/144], form:[1,0,0,0], cold:[.45,.78,.8], warm:[1,.52,.26] }
+  const D=pair(896,504), Q=pair(256,256)
+  let F=[], A=[], B=[], pixels=2073600, check=0, frames=0
+  const u={ time:0, travel:0, dt:1/60, cell:[1/256,1/144], harmony:[220,277,330,415], cold:[.45,.78,.8], warm:[1,.52,.26] }
   // 每一個 pass 只讀上一張紋理，寫完才交換前後緩衝。
   function draw(name,out,inputs) {
     const {program,uniforms}=programs[name]
@@ -80,7 +85,7 @@ export function createRenderer(canvas) {
     if (name==='particles') {
       gl.enable(gl.BLEND)
       gl.blendFunc(gl.SRC_ALPHA,gl.ONE)
-      gl.drawArrays(gl.POINTS,0,128*128)
+      gl.drawArrays(gl.POINTS,0,u.focus ? 512*384 : 256*256)
       gl.disable(gl.BLEND)
     } else gl.drawArrays(gl.TRIANGLES,0,3)
     out?.reverse()
@@ -92,13 +97,22 @@ export function createRenderer(canvas) {
     canvas.width=w
     canvas.height=h
     u.aspect=w/h
-    for(const f of F) {
+    for(const f of [...F,...A,...B]) {
       gl.deleteTexture(f.texture)
       gl.deleteFramebuffer(f.fb)
     }
     F=pair(w,h,false)
+    A=[buffer(w,h,false)]
+    B=[buffer(w,h,false)]
   }
   const silence=new Float32Array(16)
+  function scene(n,out) {
+    draw('scene'+n,out,{V,D})
+    if(n===3 || n===5){
+      u.focus=n===5?1:0
+      draw('particles',out,{Q,D})
+    }
+  }
   let last=0
   return function render(now,data) {
     if (now-last<14 && last) return
@@ -123,24 +137,33 @@ export function createRenderer(canvas) {
     u.blink=data.blinkPulse ?? 0
     u.rise=data.riser ?? 0
     u.level=data.level ?? 1
-    u.zoom=.82+.22*breathPhase+.26*(proximity-.45)+.042*u.beat+.039*low
-    const form=forms[data.id] ?? 0
+    u.nearby=proximity
+    u.travel+=dt*(data.bpm ?? 108)/60
+    const action=direct(now/1000,data)
+    u.blend=action.mix
+    u.shift=action.shift
     const [cold,warm]=palette(data)
-    for(let i=0;i<4;i++) u.form[i]+=((i===form?1:0)-u.form[i])*dt*2.3
+    for(let i=0;i<4;i++) {
+      const note=data.chord?.[i+1] ?? [57,61,64,68][i]
+      u.harmony[i]+=(440*2**((note-69)/12)-u.harmony[i])*dt*3
+    }
     for(let i=0;i<3;i++) {
       u.cold[i]+=(cold[i]-u.cold[i])*dt*1.6
       u.warm[i]+=(warm[i]-u.warm[i])*dt*1.6
     }
-    draw('force',V,{V})
-    draw('curl',C,{V})
-    draw('spin',V,{V,C})
-    draw('divergence',C,{V})
-    for(let i=0;i<10;i++) draw('pressure',P,{P,C})
-    draw('project',V,{V,P})
-    draw('ink',D,{V,D})
-    draw('move',Q,{V,Q})
-    draw('optics',F,{V,D,F})
-    draw('particles',[F[0]],{Q})
+    if(action.shot===3 || (action.mix<1 && action.previous===3)) {
+      draw('force',V,{V})
+      draw('curl',C,{V})
+      draw('spin',V,{V,C})
+      draw('divergence',C,{V})
+      for(let i=0;i<10;i++) draw('pressure',P,{P,C})
+      draw('project',V,{V,P})
+      draw('ink',D,{V,D})
+      draw('move',Q,{V,Q})
+    }
+    scene(action.shot,A)
+    if(action.mix<1) scene(action.previous,B)
+    draw('composite',F,{A,B,F})
     draw('grade',null,{F})
   }
 }

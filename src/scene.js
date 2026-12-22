@@ -52,5 +52,5 @@ export function sense(heart, body, scene = {}) {
   const shade = light == null ? '' : warmth > .15 ? '暖光' : warmth < -.15 ? '冷光' : light < .35 ? '暗場' : '柔光'
   const mood = stress > .72 ? '高張力' : motion > .5 ? '律動' : motion > .19 ? '流動' :
     stress == null && motion == null ? '自由試奏' : '沉靜'
-  return { stress, motion, light, warmth, hue, sat, label: shade + mood }
+  return { volatility:heart.hrVolatility, stress, motion, light, warmth, hue, sat, label: shade + mood }
 }

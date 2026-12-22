@@ -1,3 +1,4 @@
+import { modal, vowel } from './resonance.js'
 import { noiseBuffer, brushedAir } from './air.js'
 
 const hz = note => 440 * 2 ** ((note - 69) / 12)
@@ -81,10 +82,37 @@ export function createVoices(ctx, rack, samples) {
   wind.start()
   const blink = brushedAir(ctx, rack.music, noise)
 
-  function play({ voice, note, gain, length }, t, sixteenth, style, spread) {
+  let breath=.5
+  function play({ voice, note, gain, length }, t, sixteenth, style, spread, world) {
     const duration = length * sixteenth
     const width = .26 + spread * .69
-    if (voice === 'drum') {
+    const synth=(kind,amount,pitch=note)=>analog(ctx,rack.music,kind,pitch,t,duration,gain*amount,width)
+    if (voice==='mallet' || voice==='water') {
+      modal(ctx,rack.music,note,t,duration,gain,width,voice==='water')
+      if(voice==='mallet') samples.play('harp',note,t,.09,.075,2900)
+    } else if (voice==='vowel' || voice==='airChord' || voice==='cantus') {
+      vowel(ctx,rack.music,note,t,duration,gain*(voice==='cantus' ? .59 : 1),width,breath)
+    } else if (voice==='brass' || voice==='lift') {
+      synth('brass',.75)
+      samples.play('ep',note,t,duration,gain*.56,5100)
+    } else if (voice==='breathKeys') {
+      samples.play('harp',note,t,duration,gain*.65,2500) || synth('harp',.38)
+    } else if (voice==='tick') {
+      fallbackDrum(ctx,rack.spring,noise,'hat',t,gain*1.45)
+      modal(ctx,rack.spring,note,t,.043,gain*.71,width)
+    } else if (voice==='reply' || voice==='pluck') {
+      synth('arp',voice==='reply' ? .52 : .39)
+      modal(ctx,rack.spring,note,t,.11,gain*.24,width)
+    } else if (voice==='tine') {
+      samples.play('ep',note,t,duration,gain*1.22,6500) || synth('arp',.8)
+      modal(ctx,rack.music,note,t,.18,gain*.25,width)
+    } else if (voice==='bow' || voice==='reverse' || voice==='halo') {
+      const bank=voice==='bow' ? 'bow' : 'ep'
+      const success=samples.grain(note,t,Math.min(duration,1.5),gain,width,bank,voice!=='bow')
+      if(!success) synth('pad',.38)
+    } else if (['strings','sustain','subtle'].includes(voice)) {
+      synth('pad',voice==='strings'?1.14:.72)
+    } else if (voice === 'drum') {
       const cutoff = style === 'nocturne' || style === 'drift' ? 4100 : 11800
       if (!samples.play('drum', note, t, duration, gain, cutoff)) {
         fallbackDrum(ctx, rack.drums, noise, note, t, gain)
@@ -94,8 +122,8 @@ export function createVoices(ctx, rack, samples) {
         analog(ctx, rack.music, 'pad', note, t, duration, .016, width)
       }
     } else if (voice === 'bass') {
-      analog(ctx, rack.bass, voice, note, t, duration, gain, 0, style === 'voltage')
-      if (style === 'kinetic') samples.play('ep', note, t, duration, .12, 1750)
+      analog(ctx, rack.bass, voice, note, t, duration, gain, 0, world === 'micro')
+      if (world === 'rhodes') samples.play('ep', note, t, duration, .12, 1750)
     } else if (voice === 'pad' || voice === 'arp') {
       const octave = voice === 'arp' && spread < .32 ? -12 : 0
       const layered = voice === 'arp' && samples.play('harp', note + octave, t, duration, gain * .92, 4600)
@@ -108,6 +136,7 @@ export function createVoices(ctx, rack, samples) {
     }
   }
   function breathe(phase) {
+    breath=phase
     level.gain.setTargetAtTime(.019 * phase ** 2, ctx.currentTime, .08)
     band.frequency.setTargetAtTime(1200 + 3200 * phase, ctx.currentTime, .08)
   }

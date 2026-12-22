@@ -1,6 +1,7 @@
 import { Sampler } from 'smplr'
 
 const banks = {
+  bow: [60,64,68,72,76,78],
   grand: [48,52,56,60,64,68,72,76,80,84],
   ep: [36,40,44,48,52,56,60,64,68,72,76,80],
   harp: [52,55,59,62,65,69,72,76,79,83,86],
@@ -17,6 +18,7 @@ export function sampleKey(note) {
 // 直接由同一個網站載入。每個失敗的聲部獨立替補，仍可繼續演奏。
 export async function loadSamples(ctx, music, drums) {
   const parts = {}
+  const reversed = new Map()
   const missing = []
   const signal = AbortSignal.timeout(6000)
   await Promise.all(Object.entries(banks).map(async ([bank, notes]) => {
@@ -49,14 +51,20 @@ export async function loadSamples(ctx, music, drums) {
   return {
     missing,
     // 取豎琴延音的一小段，避開撥弦起音。相鄰顆粒以淡入淡出疊合。
-    grain(pitch, t, duration, gain, width) {
-      const harp = parts.harp
+    grain(pitch, t, duration, gain, width, bank='harp', reverse=false) {
+      const harp = parts[bank]
       if (!harp) return false
       const closest = Object.keys(harp.buffers).map(Number)
         .sort((a, b) => Math.abs(a - pitch) - Math.abs(b - pitch))[0]
       if (Math.abs(closest - pitch) > 5) return false
       const source = ctx.createBufferSource()
-      source.buffer = harp.buffers[closest]
+      const buffer = harp.buffers[closest]
+      if (reverse && !reversed.has(buffer)) {
+        const copy=ctx.createBuffer(buffer.numberOfChannels,buffer.length,buffer.sampleRate)
+        for(let ch=0;ch<buffer.numberOfChannels;ch++) copy.getChannelData(ch).set(buffer.getChannelData(ch).slice().reverse())
+        reversed.set(buffer,copy)
+      }
+      source.buffer = reverse ? reversed.get(buffer) : buffer
       source.playbackRate.value = 2 ** ((pitch - closest) / 12)
       const level = ctx.createGain()
       const pan = ctx.createStereoPanner()
@@ -65,7 +73,9 @@ export async function loadSamples(ctx, music, drums) {
       level.gain.linearRampToValueAtTime(gain, t + duration * .4)
       level.gain.linearRampToValueAtTime(0, t + duration)
       source.connect(level).connect(pan).connect(music)
-      source.start(t, .09 + Math.random() * .23)
+      const offset = reverse ? Math.max(0,buffer.duration-duration*source.playbackRate.value-.025) :
+        bank==='bow' ? .07+Math.random()*1.1 : .09+Math.random()*.23
+      source.start(t, offset)
       source.stop(t + duration)
       return true
     },

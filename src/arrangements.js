@@ -1,3 +1,5 @@
+import { worlds, worldFor, randomStream, orchestration, ornaments } from './worlds.js'
+
 // 鼓、低音與和弦的落點以十六分音符為單位。低音每筆為落點、半音偏移、時長。
 export const styles = {
   nocturne: {
@@ -41,58 +43,54 @@ export function tensionFor(heart) {
     (heart.hrDelta ?? 0) * .44 + (heart.hrVolatility ?? 0) * .012))
 }
 
-// 只有動作開啟旋律、琶音、密集銅鈸；靜止時留下和聲與基礎律動。
+// 旋律、低音和鼓在靜止時仍完整演奏，動作打開加花與高音層。
 // 未接任何鏡頭可用試聽模式，清楚區分編曲示範與感測讀數。
 export function score(style, bar, step, motion, tension, variation = 0) {
   const { id } = style
   const i = bar % style.chords.length
   const [root, ...chord] = style.chords[i]
-  const full = motion > .12
-  const busy = motion + tension * .3
+  const busy = .24 + motion * .75 + tension * .25
   const notes = []
   const add = (voice, note, length, gain) => notes.push({ voice, note, length, gain })
   const quiet = id === 'drift' || id === 'nocturne'
   if (step === 0) {
-    const color = chord.slice(0, tension > .32 || quiet ? 4 : 3)
-    color.forEach(n => add('pad', n, 15, id === 'drift' ? .064 : .032))
+    chord.forEach(n => add(style.bed, n, 15, style.world === 'choir' ? .105 : .045))
   }
   for (const [at, length] of style.comp) {
-    if (step !== at || (!full && at !== 0 && ![2,10].includes(at))) continue
+    if (step !== at) continue
     chord.slice(0, tension > .4 || step === 0 ? 4 : 3).forEach(n =>
       add(style.keys, n, length, (id === 'voltage' ? .064 : .137) * (step === 0 ? 1 : .79)))
   }
   for (const [at, semis, length] of style.bass) {
-    if (step === at && (full || at === 0 || at === 2 || at === 10)) {
+    if (step === at) {
       add('bass', root + semis, length, (semis ? .14 : .215) * (quiet ? .76 : 1))
     }
   }
-  if (style.kick.includes(step) && (full || step % 4 === 0)) {
+  if (style.kick.includes(step)) {
     // 長尾 808 只留給疏落的鼓點。密集切分用短尾，讓出貝斯的位置。
     add('drum', quiet ? 'kick' : 'heavy', quiet ? 1.65 : 1.45,
       quiet ? .16 : id === 'kinetic' ? .42 : .49)
   } else if (step % 4 === 0 && !notes.some(n => n.voice === 'bass')) {
     add('bass', root, 1.25, .053)
   }
-  if (id === 'drift' && step % 2 === 0) add('cloud', chord[(step / 2 + i) % 4] + 12, 3.8, .102)
+  ornaments(style, chord, bar, step, motion, add)
   if (style.back.includes(step)) {
     add('drum', style.snare, 2.2, quiet ? .074 : .26)
     if (id === 'kinetic' || id === 'euphoria') add('drum', 'palm', 1.8, .13)
   }
-  if (style.hat.includes(step) && (busy > .2 || step === 6)) {
+  if (style.hat.includes(step)) {
     const cymbal = quiet ? 'shaker' : id === 'kinetic' ? 'metal' : busy > .75 && step === 14 ? 'open' : 'hat'
     add('drum', cymbal, 1.8, (.046 + busy * .055) * (step % 2 === 0 ? 1 : .58))
   }
   if (busy > .63 && step % 2 && variation > -.48) add('drum', 'shaker', 1, .054)
-  if (full) {
-    for (const [at, pitch, length] of style.hook[bar % 8]) {
-      if (step === at) add(style.lead, pitch, length, .197 + .12 * motion)
-    }
-    if (motion > .42 && step % 2 === 0 && (!quiet || step % 4 === 2)) {
-      const degree = [0,2,1,3,2,1,3,1][step / 2]
-      add('arp', chord[degree] + 12, 1.4, .04 + motion * .04)
-    }
-    if (i === 3 && step === 15 && variation > .25) add(style.lead, chord[1] + 12, .85, .097)
+  for (const [at, pitch, length] of style.hook[bar % 8]) {
+    if (step === at) add(style.lead, pitch, length, .235 + .083 * motion)
   }
+  if (motion > .42 && step % 2 === 0 && (!quiet || step % 4 === 2)) {
+    const degree = [0,2,1,3,2,1,3,1][step / 2]
+    add('arp', chord[degree] + 12, 1.4, .04 + motion * .04)
+  }
+  if (i === 3 && step === 15 && variation > .25) add(style.lead, chord[1] + 12, .85, .097)
   return notes
 }
 
@@ -105,7 +103,6 @@ export const modes = {
   Mixolydian: [[0,2,4,5,7,9,10], ['1741','4176','1474','6174']],
 }
 const names = ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B']
-const colors = [['ep','grand'],['grand','harp'],['harp','grand'],['ep','harp'],['grand','ep'],['harp','ep']]
 const rhythms = [[0,3,6,10,12],[2,5,8,11,14],[0,4,7,10,14],[1,4,6,9,13]]
 const contours = [[4,2,1,2,0],[2,4,5,4,2],[0,2,4,3,2],[4,5,7,5,4],[2,1,0,2,4]]
 const choose = list => list[Math.floor(Math.random() * list.length)]
@@ -155,26 +152,29 @@ function melody(scale, key, chords, shape, timing, lift) {
   })
 }
 
-export function compose(state = {}, forced, previous) {
+export function compose(state = {}, forced, previous, lockedWorld, seed = Math.floor(Math.random()*4294967296)) {
+  const random=randomStream(seed)
+  const choose=list=>list[Math.floor(random()*list.length)]
   const { stress = null, motion, hue, sat, light, warmth } = state
   const energy = motion ?? .46
   const bright = (light ?? .65) + .22 * (warmth ?? 0) + .26 * (sat ?? .35)
   const drive = (stress ?? .45) * .56 + energy * .44
-  const id = forced ?? (drive > .79 ? 'voltage' : energy > .63 ? 'kinetic' :
+  const groove = forced ?? (drive > .79 ? 'voltage' : energy > .63 ? 'kinetic' :
     drive < .23 ? (bright > .62 ? 'drift' : 'nocturne') : drive < .39 ? 'deep' : 'euphoria')
+  const matched = Object.keys(worlds).find(k => worlds[k].groove === groove)
+  const world = lockedWorld ?? (forced || state.stress == null && state.motion == null ? matched : worldFor(state,groove,random))
+  const id = forced ?? (lockedWorld ? worlds[world].groove : groove)
   const mode = drive > .78 ? choose(['Dorian','Minor','Mixolydian']) :
     bright > .69 ? choose(['Major','Lydian','Major','Mixolydian']) : choose(['Minor','Dorian','Major'])
-  const key = wrap(Math.floor((hue ?? Math.random() * 360) / 30) * 7 + choose([0,5,7]), 12)
+  const key = wrap(Math.floor((hue ?? random() * 360) / 30) * 7 + choose([0,5,7]), 12)
   const [scale, library] = modes[mode]
   const progression = choose(library.filter(p => p !== previous?.progression))
-  const color = wrap(Math.floor(bright * 4 + (sat ?? 0) * 3) + choose([0,1,2]), colors.length)
-  const [keys, lead] = colors[color]
   const shape = [...choose(contours)]
   shape[3] += choose([-1,0,1])
   const timing = rhythms[wrap(Math.floor(energy * 4) + choose([0,1]), 4)]
   const chords = harmony(scale, key, progression, bright > .62)
   const hook = melody(scale, key, chords.chords, shape, timing, choose([-1,1,2]))
-  return { ...styles[id], id, keys, lead, key, mode, progression, ...chords, shape, timing, hook, cycle: 1 }
+  return { ...styles[id], id, seed, lockedWorld:lockedWorld ?? (forced ? world : null), ...orchestration(world), key, mode, progression, ...chords, shape, timing, hook, cycle: 1 }
 }
 
 // 保留調性、鼓組和主題開頭，替換一個和弦、動機轉折與後半段節奏。
@@ -183,7 +183,7 @@ export function evolve(song, state) {
   const cycle = song.cycle + 1
   const position = 1 + cycle % 3
   const degrees = [...song.progression]
-  const candidates = library.map(p => p[position]).filter(n => !degrees.includes(n) || n !== degrees[position])
+  const candidates = library.map(p => p[position]).filter(n => n !== degrees[position])
   if (candidates.length) degrees[position] = choose(candidates)
   const progression = degrees.join('')
   const light = (state.light ?? .5) + (state.sat ?? 0) * .35
@@ -194,8 +194,9 @@ export function evolve(song, state) {
   shape[i] = wrap(shape[i] + (moving ? 1 : -1), 7)
   const timing = choose(rhythms.filter(t => t !== song.timing))
   const hook = melody(scale, song.key, chords.chords, shape, timing, state.stress > .5 ? 2 : -1)
-  const lead = cycle % 2 ? choose(['harp','grand','ep'].filter(n => n !== song.keys)) : song.lead
-  return { ...song, ...chords, progression, shape, timing, hook, cycle, lead }
+  const world = song.lockedWorld ?? (cycle % 2 === 1 ?
+    worldFor(state, song.id, randomStream(song.seed + cycle)) : song.world)
+  return { ...song, ...chords, progression, shape, timing, hook, cycle, ...orchestration(world) }
 }
 
 export function fingerprint(song, bpm) {

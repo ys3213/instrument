@@ -21,7 +21,7 @@ export async function createInstrument(ctx, onBeat, volume = .6, first = compose
   let lastSwing = -Infinity, queuedFill = false
   let nextGrid = -Infinity
   let ending = false
-  let position = 0
+  let position = 0, barNumber = 0
 
   function rise(t, slice) {
     if (!rack.fill(t, slice)) return
@@ -51,6 +51,7 @@ export async function createInstrument(ctx, onBeat, volume = .6, first = compose
     if (tick % 2) return
     const step = tick / 2 % 16
     const bar = Math.floor(tick / 32)
+    barNumber = bar
     if (step === 0 && pending) {
       song = pending
       pending = null
@@ -80,7 +81,7 @@ export async function createInstrument(ctx, onBeat, volume = .6, first = compose
       const swing = step % 2 ? song.swing * slice : 0
       const offset = keys ? finger++ * .008 : 0
       event.gain *= 1 + variation * .055
-      voices.play(event, t + swing + offset, slice, id, body.postureSpread ?? .42)
+      voices.play(event, t + swing + offset, slice, id, body.postureSpread ?? .42, song.world)
     }
   }
 
@@ -98,7 +99,7 @@ export async function createInstrument(ctx, onBeat, volume = .6, first = compose
       motion += (activity > motion ? .46 : .095) * (activity - motion)
       const breath = body.breathPhase ?? .5
       voices.breathe(breath)
-      rack.adjust(fxTargets(song.id, motion, breath, body.proximity ?? .5, heat), bpm)
+      rack.adjust(fxTargets(song.id, motion, breath, body.proximity ?? .5, heat, song.world), bpm)
     }
     clock.advance(now, bpm, playStep, .055)
   }
@@ -106,6 +107,7 @@ export async function createInstrument(ctx, onBeat, volume = .6, first = compose
   return {
     gesture, schedule, clock, requestFill,
     analyser: rack.analyser, volume: rack.volume, audition: voices.blink,
+    get bar() { return barNumber },
     get song() { return song },
     updateState(input) { state = input },
     get pending() { return pending },

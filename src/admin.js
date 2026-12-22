@@ -68,16 +68,15 @@ function drawField(zoom) {
   const energy = values.motionEnergy ?? 0
   const { sin, cos, PI } = Math
   ctx.lineWidth = 1.1
-  for (let i = 0; i < 126; i++) {
-    const t = i / 125
+  for (let i = 0; i < 88; i++) {
+    const t = i / 87
     ctx.beginPath()
-    ctx.strokeStyle = 'rgba(247,248,250,' + (.14 + .68 * sin(t * PI)) + ')'
-    for (let j = 0; j <= 240; j++) {
-      const theta = j * PI / 120
-      const r = 135 + t * 174 + breath * 48 + (48 + 45 * energy) * sin(3 * theta - 5 * t)
-               + 27 * cos(2 * theta + 7 * t) + 13 * sin(5 * theta + 4 * t)
-      const x = r * cos(theta) * 1.26
-      const y = r * sin(theta) * .78 + 48 * sin(2 * theta + 6 * t)
+    ctx.strokeStyle = 'rgba(247,248,250,' + (.13 + .63 * sin(t * PI)) + ')'
+    for (let j = 0; j <= 280; j++) {
+      const x = (j - 140) * 7
+      const u = x / 160 + t * 2.1
+      const y = (t - .5) * 460 + (94 + energy * 64) * sin(u + breath) +
+        65 * cos(u * 1.7 - t * 4) + 28 * sin(u * 2.8 + 3 * t) + breath * 120
       ctx.lineTo(x, y)
     }
     ctx.stroke()

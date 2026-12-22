@@ -54,6 +54,7 @@
             <h2 id="styleName">等待感應</h2>
             <span id="mode"></span>
           </div>
+          <select id="world" aria-label="指定音色世界"><option value="">自動音色</option></select>
           <select id="styles" aria-label="指定律動骨架"><option value="">自動律動</option></select>
           <button id="resense">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4v6h-6M3 20v-6h6M20 9a8.5 8.5 0 0 0-15-2M4 15a8.5 8.5 0 0 0 15 2"/></svg>
@@ -80,6 +81,15 @@
       <section class="showbar">
         <button id="project">開啟投影 ↗</button>
         <span id="screenState" role="status">投影未連線</span>
+        <select id="shot" aria-label="投影場景">
+          <option value="0">自動運鏡</option>
+          <option value="1">01 液態金屬</option>
+          <option value="2">02 建築光廊</option>
+          <option value="3">03 流體風暴</option>
+          <option value="4">04 聲波駐波</option>
+          <option value="5">05 點雲地形</option>
+          <option value="6">06 頻譜折疊</option>
+        </select>
         <button id="mapping" aria-pressed="false">遙測圖層　M</button>
         <span id="routing">Live</span>
         <label><input type="checkbox" id="demoHeart">模擬心率</label>

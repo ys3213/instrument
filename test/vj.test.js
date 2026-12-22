@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spectrumReader } from '../src/vj/analysis.js'
-import { palette, forms } from '../src/vj/palette.js'
-import { styles } from '../src/arrangements.js'
+import { palette } from '../src/vj/palette.js'
+import { createDirector } from '../src/vj/director.js'
 
 test('FFT bin boundaries and RMS at 44.1 and 48 kHz, with a gradual release', () => {
   for (const sampleRate of [44100,48000]) {
@@ -25,8 +25,7 @@ test('FFT bin boundaries and RMS at 44.1 and 48 kHz, with a gradual release', ()
   }
 })
 
-test('every groove maps to a form and wardrobe, light, trend and mode change the palette', () => {
-  for (const name in styles) assert.ok([0,1,2,3].includes(forms[name]))
+test('wardrobe, light, trend and mode change the palette', () => {
   for (const change of [{hrDelta:.4}, {wardrobeHue:30,wardrobeSaturation:.5}, {warmth:-.7}, {mode:'Minor'}]) {
     assert.notDeepEqual(palette(change),palette({}))
   }
@@ -43,4 +42,36 @@ test('ripple spectrum locates a narrow peak and retains sixteen bounded bands', 
   assert.ok(spectrum.every(n=>n>=0 && n<=1))
   assert.ok(spectrum[9]>0)
   assert.equal(spectrum.filter(n=>n>0).length,1)
+})
+
+test('five minutes of music visits six shots, dissolving every 8 to 16 bars', () => {
+  const director=createDirector()
+  const seen=new Set()
+  let previous, start
+  for(let bar=0; bar<150; bar++){
+    const data={world:'analog',bar,seed:127}
+    const frame=director(bar*2,data)
+    if(previous!==frame.shot) {
+      if(previous) assert.ok(bar-start>=8 && bar-start<=16)
+      assert.equal(frame.mix,0)
+      assert.ok(director(bar*2+.3,data).mix>0)
+      start=bar
+      previous=frame.shot
+    }
+    seen.add(frame.shot)
+  }
+  assert.equal(seen.size,6)
+})
+
+test('sustained gesture cuts once, a locked shot still receives spectral movement',()=>{
+  const director=createDirector()
+  const data={bar:1,seed:18,world:'choir'}
+  const a=director(0,data)
+  const b=director(3,{...data,riser:1})
+  assert.notEqual(a.shot,b.shot)
+  assert.equal(director(6,{...data,riser:.9}).shot,b.shot)
+  director(7,{...data,shot:5})
+  const locked=director(10,{...data,shot:5,hrDelta:1})
+  assert.equal(locked.shot,5)
+  assert.ok(locked.shift>.9)
 })

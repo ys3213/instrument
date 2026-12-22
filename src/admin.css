@@ -190,7 +190,7 @@ footer { padding: 14px 0 }
   .now { flex-direction: column; align-items: start; gap: 2px }
 }
 
-#styles { display: block; border-radius: 20px; padding: 0 12px; height: 37px; border: 1px solid var(--rule); background: white; color: inherit; font-size: 13px }
+#styles, #world, #shot { display: block; border-radius: 20px; padding: 0 12px; height: 37px; border: 1px solid var(--rule); background: white; color: inherit; font-size: 13px }
 .now h2 { font-size: clamp(20px,2.15vw,32px) }
 @media (max-width: 740px) { .now { flex-basis: 100% } }
 
@@ -212,3 +212,8 @@ footer { padding: 14px 0 }
   #routing { margin-left:0 }
   .showbar { gap:10px }
 }
+
+#shot { height:34px }
+.selector {flex-wrap:wrap; gap:12px}
+.now {min-width:360px}
+@media(max-width:700px){ .now {min-width:0} .selector select {max-width:42%} }

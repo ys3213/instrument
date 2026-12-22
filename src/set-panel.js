@@ -1,3 +1,4 @@
+import { worlds } from './worlds.js'
 import { compose, fingerprint, styles } from './arrangements.js'
 import { sense } from './scene.js'
 
@@ -10,12 +11,15 @@ export function setPanel(getInstrument) {
   let chosen, current, state
   const meters = {}
   const choice = el('styles')
+  const timbre = el('world')
+  for (const [id, world] of Object.entries(worlds)) timbre.add(new Option(world.name,id))
+  timbre.onchange=()=>generate(choice.value || undefined)
   for (const [id, style] of Object.entries(styles)) {
     choice.add(new Option(style.name, id))
   }
   function generate(forced) {
     const engine = getInstrument()
-    chosen = compose(state, forced, engine?.song ?? chosen)
+    chosen = compose(state, forced, engine?.song ?? chosen, timbre.value || undefined)
     engine?.select(chosen)
     show()
   }
@@ -43,9 +47,8 @@ export function setPanel(getInstrument) {
     el('styleName').textContent = song ? fingerprint(song, engine?.clock.bpm) : '等待感應'
     el('mode').textContent = song ? '第 ' + song.cycle + ' 輪' : ''
     Array.from(el('chords').children).forEach((label, i) => label.toggleAttribute('data-on', i === engine?.chordIndex))
-    const instruments = { grand: '鋼琴', ep: '電鋼琴', harp: '豎琴' }
     el('match').textContent = engine?.pending ? '下小節 → ' + engine.pending.name :
-      song ? instruments[song.keys] + ' × ' + instruments[song.lead] + '  ·  ' + song.progression : '自動作曲'
+      song ? worlds[song.world].name + '  ·  ' + song.progression : '自動作曲'
   }
 
   function update(heart, body, image) {
@@ -74,7 +77,7 @@ export function setPanel(getInstrument) {
 
   return {
     update,
-    lock(value) { choice.disabled = value },
+    lock(value) { choice.disabled = timbre.disabled = value },
     begin(heart, body, image) {
       state = sense(heart, body, image)
       chosen ??= compose(state)
@@ -82,12 +85,12 @@ export function setPanel(getInstrument) {
     },
     resense(heart, body, image) {
       state = sense(heart, body, image)
-      choice.value = ''
+      choice.value = timbre.value = ''
       generate()
     },
     reset() {
       this.lock(false)
-      choice.value = ''
+      choice.value = timbre.value = ''
       chosen = undefined
     },
   }

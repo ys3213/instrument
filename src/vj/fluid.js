@@ -3,15 +3,16 @@ export const fluid = {
   force: `
     vec2 v = tex(V,uv).xy;
     vec2 p = (uv-.5)*vec2(aspect,1.);
-    float r = length(p);
-    float a = atan(p.y,p.x);
-    float petals = sin(a*3.+time*.85+r*18.)+.42*sin(5.*a-time);
-    float jet = exp(-r*r*105.)*(1.+4.5*beat+sound.x*1.8);
-    vec2 dir = p/max(r,.001);
-    vec2 acc = dir*jet*(24.+14.*petals) + vec2(-dir.y,dir.x)*
-      (15.+petals*17.+23.*sound.y+motion*28.)*exp(-r*r*8.);
-    acc += vec2(sin(18.*p.y+time),cos(15.*p.x-time*.42))*6.;
-    acc += dir*exp(-r*r*6.)*(breath-.5)*27.;
+    // 沿整個畫幅分散施力，渦流中心跟隨時間橫移。
+    vec2 acc=vec2(12.+8.*sin(time+p.y*9.),5.*cos(time*.8+p.x*6.));
+    for(int i=0;i<6;i++){
+      float f=float(i);
+      vec2 offset=p-vec2(.82*sin(f*3.76+time*.24),.42*cos(f*2.1+time*.41));
+      float curl=mod(f,2.)*2.-1.;
+      acc+=(vec2(-offset.y,offset.x)*curl*(1.+sound.y)+offset*.39*beat)
+        *exp(-dot(offset,offset)*13.)*(155.+motion*185.);
+    }
+    acc+=vec2(8.*sin(p.y*26.+time),14.*cos(p.x*17.-time))*(.6+motion+rise);
     v = tex(V,uv-v*dt*cell).xy*exp(-dt*.94) + acc*dt;
     frag = vec4(clamp(v,vec2(-85),vec2(85)),0,1);`,
   curl: `
@@ -34,27 +35,23 @@ export const fluid = {
   ink: `
     vec2 v=tex(V,uv).xy;
     vec2 p=(uv-.5)*vec2(aspect,1.);
-    float a=atan(p.y,p.x), r=length(p);
-    float stream = sin(a*3.+time*.85+r*18.)+.42*sin(5.*a-time);
-    float edge = abs(r-.176-.043*stream-.016*sin(time*1.3-a*2.));
-    vec2 old=tex(D,uv-v*cell*dt*(1.+motion*.64)).rg*exp(-dt*.68);
-    float injection=exp(-edge*230.)*(1.55+sound.y*3.) + exp(-r*r*690.)*(.72+beat*9.);
-    vec2 pigment=vec2(.55+.44*sin(a*2.+time*.48),.55-.44*sin(a*2.+time*.48));
-    frag=vec4(min(vec2(1.7),old+pigment*dt*injection),0,1);`,
+    vec2 old=tex(D,uv-v*cell*dt*(1.+motion*.64)).rg*exp(-dt*.62);
+    float stripe=p.y+.25*sin(p.x*5.+time*.38)+.08*sin(17.*p.x+time*.83);
+    vec2 jets=exp(-abs(vec2(stripe-.095,stripe+.11))*78.);
+    jets+=exp(-abs(vec2(p.x+.7,p.x-.79)+.13*sin(p.y*8.+time))*65.);
+    frag=vec4(min(vec2(2.),old+dt*jets*(2.4+sound.y*3.+beat)),0,1);`,
   // 每個 texel 存一顆粒子的座標、深度與壽命。
   move: `
     vec4 pt=tex(Q,uv);
     float z=pt.z;
     vec2 p=pt.xy;
     float life=pt.w-dt*(.09+z*.18);
-    if(life<=0. || any(greaterThan(abs(p),vec2(.92,.59)))){
+    if(life<=0.){
       z=hash(uv+fract(time));
-      float angle=6.283*hash(uv.yx+.83+floor(time));
-      float rad=.03+.44*pow(hash(uv+.11),.67);
-      p=vec2(cos(angle),sin(angle))*rad*vec2(1.44,.91);
+      p=vec2(hash(uv.yx+.83+floor(time)),hash(uv+.11));
       life=.12+hash(uv-.57);
     }
-    vec2 v=tex(V,.5+p/vec2(aspect,1.)).xy*cell.y;
-    p += dt*(v*(.35+z+.7*motion)+p*rise*(.8+z*1.45)+.022*vec2(-p.y,p.x));
+    vec2 v=tex(V,p).xy*cell;
+    p=fract(p+dt*v*(.58+z+motion+rise*1.9));
     frag=vec4(p,z,life);`,
 }

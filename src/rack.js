@@ -1,21 +1,22 @@
+import { springImpulse } from './resonance.js'
 import { Context, OfflineContext, connect, Chorus, Tremolo, Distortion, EQ3,
   PingPongDelay, PitchShift, Compressor, Limiter } from 'tone'
 import { roomImpulse, space } from './air.js'
 
 const clamp = v => Math.min(1, Math.max(0, v))
 
-export function fxTargets(style, motion, breath, near, heat) {
-  const drift = style === 'drift'
+export function fxTargets(style, motion, breath, near, heat, world) {
+  const drift = world === 'bowed'
   const dark = style === 'nocturne'
   const distant = 1 - near
   return {
     filter: clamp(.13 + .41 * breath + .27 * motion + .12 * near + .07 * heat + (dark ? .083 : .035)),
-    drive: .025 + .185 * heat + (style === 'voltage' ? .115 : 0),
+    drive: .025 + .185 * heat + (world === 'micro' ? .115 : 0),
     chorus: (drift ? .45 : .085) + motion * .19,
-    tremolo: .05 + breath * .22,
-    delay: (style === 'kinetic' ? .23 : drift ? .21 : .075) + motion * .155,
+    tremolo: .05 + breath * (world === 'choir' ? .49 : .22),
+    delay: (world === 'rhodes' || world === 'crystal' ? .26 : drift ? .21 : .075) + motion * .155,
     reverb: clamp(space(near).wet + (drift ? .12 : 0) + .12 * (breath - .5)),
-    shimmer: .008 + distant ** 2 * (drift ? .51 : .21),
+    shimmer: (drift ? .17 : .008) + distant ** 2 * (drift ? .51 : .21),
   }
 }
 
@@ -28,6 +29,10 @@ export function createRack(ctx, output, volume) {
     return g
   }
   const music = gain(1), bass = gain(1), drums = gain(1)
+  const spring = gain(1), tank = ctx.createConvolver(), springReturn = gain(.29)
+  tank.buffer = springImpulse(ctx)
+  spring.connect(tank).connect(springReturn).connect(music)
+  spring.connect(music)
   const dry = gain(.84), wet = gain(.36), shine = gain(.04), pump = gain(1)
   const filter = ctx.createBiquadFilter()
   const drive = new Distortion({ context, distortion: .13, wet: .04, oversample: '2x' })
@@ -127,7 +132,7 @@ export function createRack(ctx, output, volume) {
   }
 
   return {
-    music, bass, drums, analyser, adjust, duck, fill,
+    music, bass, drums, spring, analyser, adjust, duck, fill,
     state: () => ({ ...targets, riser: ctx.currentTime >= fillStart && ctx.currentTime < fillEnd ? 1 - (ctx.currentTime - fillStart) / (fillEnd - fillStart) : 0 }),
     volume: value => level.gain.setTargetAtTime(clamp(value), ctx.currentTime, .015),
     fadeOut() {
