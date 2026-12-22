@@ -1,0 +1,85 @@
+import { Sampler } from 'smplr'
+
+const banks = {
+  grand: [48,52,56,60,64,68,72,76,80,84],
+  ep: [36,40,44,48,52,56,60,64,68,72,76,80],
+  harp: [52,55,59,62,65,69,72,76,79,83,86],
+  drum: ['kick','heavy','clap','snare','rim','hat','open','skin','metal','shaker','palm'],
+}
+
+// 物件鍵會轉成字串。smplr 將 "60" 當作鼓組別名，需使用 "C4" 才會自動移調。
+export function sampleKey(note) {
+  if (typeof note === 'string') return note
+  const pitch = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][note % 12]
+  return pitch + (Math.floor(note / 12) - 1)
+}
+
+// 直接由同一個網站載入。每個失敗的聲部獨立替補，仍可繼續演奏。
+export async function loadSamples(ctx, music, drums) {
+  const parts = {}
+  const missing = []
+  const signal = AbortSignal.timeout(6000)
+  await Promise.all(Object.entries(banks).map(async ([bank, notes]) => {
+    const buffers = {}
+    await Promise.all(notes.map(async note => {
+      const name = bank === 'drum' ? note : bank + note
+      try {
+        const response = await fetch(new URL('./audio/' + name + '.mp3', document.baseURI), { signal })
+        if (!response.ok) throw Error(response.status)
+        buffers[note] = await ctx.decodeAudioData(await response.arrayBuffer())
+      } catch {
+        missing.push(name)
+      }
+    }))
+    if (!Object.keys(buffers).length) return
+    const mapped = {}
+    for (const note of notes) if (buffers[note]) mapped[sampleKey(note)] = buffers[note]
+    const sampler = Sampler(ctx, {
+      buffers: mapped, destination: bank === 'drum' ? drums : music,
+      volume: 127, decayTime: .23, maxVoices: 32,
+    })
+    try {
+      await sampler.ready
+      parts[bank] = { sampler, buffers }
+    } catch {
+      missing.push(bank)
+      sampler.dispose()
+    }
+  }))
+  return {
+    missing,
+    // 取豎琴延音的一小段，避開撥弦起音。相鄰顆粒以淡入淡出疊合。
+    grain(pitch, t, duration, gain, width) {
+      const harp = parts.harp
+      if (!harp) return false
+      const closest = Object.keys(harp.buffers).map(Number)
+        .sort((a, b) => Math.abs(a - pitch) - Math.abs(b - pitch))[0]
+      if (Math.abs(closest - pitch) > 5) return false
+      const source = ctx.createBufferSource()
+      source.buffer = harp.buffers[closest]
+      source.playbackRate.value = 2 ** ((pitch - closest) / 12)
+      const level = ctx.createGain()
+      const pan = ctx.createStereoPanner()
+      pan.pan.value = (Math.random() * 2 - 1) * width
+      level.gain.setValueAtTime(0, t)
+      level.gain.linearRampToValueAtTime(gain, t + duration * .4)
+      level.gain.linearRampToValueAtTime(0, t + duration)
+      source.connect(level).connect(pan).connect(music)
+      source.start(t, .09 + Math.random() * .23)
+      source.stop(t + duration)
+      return true
+    },
+    play(bank, pitch, time, duration, gain, cutoff) {
+      const part = parts[bank]
+      if (!part) return false
+      if (bank === 'drum' && !part.buffers[pitch]) return false
+      if (bank !== 'drum' && !Object.keys(part.buffers).some(n => Math.abs(n - pitch) <= 5)) return false
+      part.sampler.start({
+        note: pitch, time, duration, velocity: Math.round(127 * Math.sqrt(Math.min(1, gain))),
+        ampRelease: bank === 'drum' ? .025 : Math.min(.32, duration * .5), lpfCutoffHz: cutoff,
+      })
+      return true
+    },
+    dispose() { for (const part of Object.values(parts)) part.sampler.dispose() },
+  }
+}

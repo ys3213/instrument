@@ -136,3 +136,66 @@ footer { padding: 14px 0 }
   .heartActions .stats { flex-wrap: wrap }
   h1 span { display: inline }
 }
+
+/* 中央的曲風與和弦顯示正在播放的內容，切換中的要求另列。 */
+.set { padding: 20px 0 18px; border-bottom: 1px solid var(--rule) }
+.selector, .now, .sensed, .mix, #styles, #chords { display: flex; align-items: center }
+.selector, .mix { gap: 20px; justify-content: space-between }
+.now { gap: 13px; flex: 1 }
+.now h2 { font-size: clamp(26px, 2.55vw, 37px); font-weight: 550; letter-spacing: -.055em }
+#mode { font-size: 13px; color: var(--gray) }
+#styles { gap: 3px; background: #f2f3f3; padding: 3px; border-radius: 22px }
+#styles button { padding: 0 15px; font-size: 13px; height: 32px; color: #535557; border-color: transparent; background: transparent }
+#styles button[aria-pressed=true] { background: white; color: #171818; box-shadow: 0 1px 4px #0002 }
+#styles button:hover { color: #171818; background: #fff9 }
+#resense, #fill { font-size: 13px; height: 37px; background: white; border-color: #d3d4d5; color: #171818; padding-inline: 15px }
+#resense:hover, #fill:enabled:hover { background: #f2f3f3 }
+.sensed { gap: 9px 20px; color: var(--gray); font-size: 13px; margin: 12px 0 22px; flex-wrap: wrap }
+.sensed strong, #match { color: #171818; font-weight: 500 }
+.sensed > span { display: flex; gap: 6px; align-items: center }
+#match { margin-left: auto }
+#swatch { width: 11px; height: 11px; border: 1px solid #0002; border-radius: 50% }
+#chords { gap: 10px; font-size: 14px; margin-bottom: 6px; font-weight: 500; letter-spacing: -.02em }
+#chords span { color: #76787a }
+#chords span[data-on] { color: #111; text-decoration: underline; text-underline-offset: 4px }
+#source { line-height: 1.5 }
+.mix > div:first-child { min-width: 24% }
+#rack { flex: 1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 18px }
+#rack label { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; gap: 3px }
+#rack output { font-size: 11px; color: var(--gray) }
+#rack .track { margin-top: 9px }
+#fill { height: 32px }
+#play { white-space: nowrap }
+.clock { min-width: 138px }
+@media (max-width: 1130px) {
+  #styles button { padding-inline: 10px }
+  .now { flex-direction: column; align-items: start; gap: 2px }
+  #rack { gap: 12px }
+  .mix { gap: 14px }
+  #spectrum { width: 10% }
+}
+@media (max-width: 960px) {
+  .mix, .selector { flex-wrap: wrap }
+  #styles { order: 3; width: 100% }
+  #styles button { flex: 1; justify-content: center }
+  #rack { min-width: 100%; order: 3 }
+  .now { flex-direction: row; align-items: center; gap: 12px }
+  .sensed { margin-bottom: 15px }
+  #match { margin-left: 0 }
+  #spectrum { display: none }
+  .volume { margin-left: auto }
+  .transport { flex-wrap: wrap }
+}
+@media (max-width: 670px) {
+  #styles { flex-wrap: wrap; background: white; padding: 0; border-radius: 0 }
+  #styles button { padding-inline: 5px; font-size: 12px; background: #f5f5f5 }
+  #styles button[aria-pressed=true] { color: white; background: #171818 }
+  #rack { grid-template-columns: repeat(3, 1fr) }
+  .sensed { gap: 7px 12px; font-size: 12px }
+  #spectrum { display: block; width: 27% }
+  .clock { min-width: auto }
+  .transport .tabs button { padding-inline: 8px }
+  #resense { padding-inline: 10px; gap: 6px }
+  .selector, .mix { gap: 12px }
+  .now { flex-direction: column; align-items: start; gap: 2px }
+}

@@ -2,7 +2,7 @@ import { fastMotion } from './fast-motion.js'
 
 // 推論尚未完成時跳過新影格，不排隊，避免演出越久延遲越長。
 export function startCamera(video, onData, onStatus, onError, onAttack) {
-  const motion = onAttack ? fastMotion(onAttack) : null
+  const motion = fastMotion(onAttack)
   let worker, stream, frameId, timeout
   let busy = false
   let latest = null

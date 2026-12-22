@@ -1,3 +1,4 @@
+import { sceneColors } from './scene.js'
 import { FaceLandmarker, HandLandmarker, PoseLandmarker } from '@mediapipe/tasks-vision'
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_module_internal.js?url'
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url'
@@ -22,6 +23,8 @@ async function load(base) {
 
 // 臉部每幀處理。姿勢與手部分幀辨識，避免短暫眨眼被慢速推論漏掉。
 let bodyFrame = true
+let scene, lastColor = -Infinity
+const small = new OffscreenCanvas(96, 54).getContext('2d', { willReadFrequently: true })
 function detect(frame, time) {
   const { faceLandmarks, faceBlendshapes } = face.detectForVideo(frame, time)
   const scores = faceBlendshapes[0]?.categories
@@ -33,6 +36,12 @@ function detect(frame, time) {
   }
   if (bodyFrame) {
     data.pose = pose.detectForVideo(frame, time).landmarks[0] ?? []
+    if (time - lastColor > 175) {
+      small.drawImage(frame, 0, 0, 96, 54)
+      scene = sceneColors(small.getImageData(0, 0, 96, 54).data, 96, 54, data.pose, scene)
+      data.scene = scene
+      lastColor = time
+    }
   } else {
     data.hands = hands.detectForVideo(frame, time).landmarks.map(points => points[0])
   }

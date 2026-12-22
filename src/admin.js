@@ -1,8 +1,8 @@
 import { readHeart } from './monitor.js'
-import { createInstrument } from './instrument.js'
 import { startCamera } from './camera.js'
 import { BodyMetrics } from './body-metrics.js'
-import { createGlass, space } from './glass.js'
+import { createBrush, space } from './air.js'
+import { setPanel } from './set-panel.js'
 
 const el = id => document.getElementById(id)
 const video = document.querySelector('video')
@@ -19,9 +19,16 @@ for (const [key, name] of Object.entries(names)) {
   el('meters').append(row)
 }
 
-let metrics, stopCamera, audio, glass, previewLevel, instrument
+let metrics, stopCamera, audio, brush, previewLevel, instrument
 let timer, animation, endingTimer
-let double = false
+let ratio = 1
+let fullPreview = false
+let scene = {}
+const panel = setPanel(() => instrument)
+el('resense').onclick = () => panel.resense(readHeart(), values, scene)
+el('fill').onclick = () => instrument?.requestFill()
+function updatePanel() { panel.update(readHeart(), values, scene) }
+setInterval(updatePanel, 120)
 let fading = false
 let values = {}
 let count = 0
@@ -38,10 +45,10 @@ function render() {
   for (const key of Object.keys(names)) meter(key, values[key])
   for (const key of ['body', 'face', 'hand']) el(key).toggleAttribute('data-live', !!values[key])
   const { wet, zoom } = space(values.proximity)
-  el('wet').textContent = values.proximity == null ? '—' : Math.round(wet * 100) + ' %'
+  el('wet').textContent = values.proximity == null ? '—' : Math.round((instrument?.fx.reverb ?? wet) * 100) + ' %'
   el('zoom').textContent = values.proximity == null ? '—' : zoom.toFixed(2) + ' ×'
   el('blinks').textContent = count
-  glass?.setDistance(values.proximity)
+  brush?.setDistance(values.proximity)
   if (!previewing) drawField(zoom)
 }
 
@@ -79,14 +86,16 @@ function spark() {
 }
 
 function receive(data) {
+  fullPreview = false
   values = metrics.update(data)
+  if (data.scene) scene = data.scene
   if (!el('blink').checked) values.blinkPulse = null
   const audible = el('sound').ariaPressed === 'true'
   instrument?.gesture({ ...values, blink: values.blink && audible })
   if (values.blink) {
     count++
     spark()
-    if (audible && !instrument) glass?.trigger()
+    if (audible && !instrument) brush?.trigger()
   }
   frames++
   if (data.time - fpsTime >= 1000) {
@@ -123,6 +132,7 @@ function stop(message = '') {
   stopCamera?.()
   stopCamera = null
   values = {}
+  scene = {}
   instrument?.gesture({})
   frames = count = 0
   el('cameraNotice').hidden = !message
@@ -143,7 +153,7 @@ el('camera').onclick = () => {
   el('videoTab').disabled = false
   el('cameraAction').textContent = '停止鏡頭'
   fpsTime = performance.now()
-  const cancel = startCamera(video, receive, status, stop, strength => instrument?.attack(strength))
+  const cancel = startCamera(video, receive, status, stop)
   if (!el('videoTab').disabled) stopCamera = cancel
 }
 
@@ -162,40 +172,42 @@ async function prepareSound() {
 
 function soundEnabled(enable) {
   el('sound').ariaPressed = String(enable)
-  el('soundLabel').textContent = enable ? '關閉泛音' : '開啟泛音'
+  el('soundLabel').textContent = enable ? '關閉氣刷' : '開啟氣刷'
 }
 
-async function previewGlass() {
+async function previewBrush() {
   await prepareSound()
   if (instrument) return
-  if (!glass) {
+  if (!brush) {
     previewLevel = audio.createGain()
     previewLevel.gain.value = el('volume').valueAsNumber / 100
     previewLevel.connect(audio.destination)
-    glass = createGlass(audio, previewLevel)
+    brush = createBrush(audio, previewLevel)
   }
-  glass.setDistance(values.proximity)
+  brush.setDistance(values.proximity)
 }
 el('sound').onclick = async () => {
   const enable = el('sound').ariaPressed !== 'true'
-  if (enable) await previewGlass()
+  if (enable) await previewBrush()
   soundEnabled(enable)
 }
 el('audition').onclick = async () => {
-  await previewGlass()
+  await previewBrush()
   if (instrument) instrument.audition()
-  else glass.trigger()
+  else brush.trigger()
   el('audition').disabled = true
-  setTimeout(() => { if (!fading) el('audition').disabled = false }, 400)
+  setTimeout(() => { if (!fading) el('audition').disabled = false }, 1800)
 }
 
-function subdivision(two) {
-  double = two
-  el('single').ariaPressed = String(!two)
-  el('double').ariaPressed = String(two)
+function subdivision(value) {
+  ratio = value
+  el('half').ariaPressed = String(value === .5)
+  el('single').ariaPressed = String(value === 1)
+  el('double').ariaPressed = String(value === 2)
 }
-el('single').onclick = () => subdivision(false)
-el('double').onclick = () => subdivision(true)
+el('half').onclick = () => subdivision(.5)
+el('single').onclick = () => subdivision(1)
+el('double').onclick = () => subdivision(2)
 el('volume').oninput = event => {
   const value = event.target.valueAsNumber
   el('percent').textContent = value + '%'
@@ -233,9 +245,12 @@ function display() {
 
 function schedule() {
   const heart = readHeart()
-  instrument.schedule(heart, double)
+  instrument.schedule(heart, ratio, fullPreview)
   const bpm = instrument.clock.bpm
-  const status = !bpm ? '等待心率' : (heart.hr ? '' : '沿用 ') + bpm.toFixed(1) + ' BPM'
+  const status = (heart.hr ? '' : instrument.hasHeart ? '沿用 ' : '試奏 ') + bpm.toFixed(1) + ' BPM'
+  const samples = instrument.missing.length ? '合成補位 ' + instrument.missing.length : '本機取樣'
+  const source = samples + (fullPreview ? ' · 全聲部試聽' : stopCamera ? ' · 動作編曲' : ' · 基礎律動')
+  if (el('source').textContent !== source) el('source').textContent = source
   if (el('tempo').textContent !== status) el('tempo').textContent = status
 }
 
@@ -243,8 +258,13 @@ function finish() {
   clearInterval(timer)
   clearTimeout(endingTimer)
   cancelAnimationFrame(animation)
-  audio?.close()
-  audio = glass = previewLevel = instrument = null
+  if (instrument) instrument.dispose()
+  else audio?.close()
+  panel.reset()
+  el('fill').disabled = true
+  el('source').textContent = '等待演奏'
+  el('resense').disabled = false
+  audio = brush = previewLevel = instrument = null
   fading = false
   el('tempo').textContent = '尚未播放'
   el('play').disabled = el('sound').disabled = el('audition').disabled = false
@@ -255,11 +275,13 @@ function finish() {
 }
 
 el('play').onclick = async () => {
+  panel.lock(true)
   if (instrument) {
     fading = true
     instrument.fadeOut()
     clearInterval(timer)
-    timer = setInterval(() => instrument.schedule(readHeart(), double), 18)
+    timer = setInterval(() => instrument.schedule(readHeart(), ratio, fullPreview), 18)
+    el('fill').disabled = el('resense').disabled = true
     el('tempo').textContent = '淡出中'
     el('play').disabled = el('sound').disabled = el('audition').disabled = true
     endingTimer = setTimeout(finish, 4050)
@@ -267,14 +289,24 @@ el('play').onclick = async () => {
   }
   el('play').disabled = true
   el('audioNotice').hidden = true
+  el('audition').disabled = el('sound').disabled = el('resense').disabled = true
+  el('source').textContent = '載入音色中…'
+  el('play').querySelector('span').textContent = '準備中'
   try {
-    // 先關閉獨立試聽，再將泛音接入總音量與限幅器。
-    if (glass) {
+    // 先關閉獨立試聽，再將氣刷接入總音量與限幅器。
+    if (brush) {
       audio.close()
-      glass = previewLevel = audio = null
+      brush = previewLevel = audio = null
     }
     await prepareSound()
-    instrument = createInstrument(audio, beat, el('volume').valueAsNumber / 100)
+    const { createInstrument } = await import('./instrument.js')
+    const initial = panel.begin(readHeart(), values, scene)
+    instrument = await createInstrument(audio, beat, el('volume').valueAsNumber / 100, initial)
+    // 演奏中鏡頭斷線時收回到基礎律動，不會突然開啟試聽的所有聲部。
+    fullPreview = !stopCamera
+    panel.lock(false)
+    el('audition').disabled = el('sound').disabled = el('resense').disabled = el('fill').disabled = false
+    instrument.volume(el('volume').valueAsNumber / 100)
     instrument.gesture({ ...values, blink: false, swing: false, motionEnergy: 0 })
     soundEnabled(true)
     el('play').querySelector('span').textContent = '4 秒淡出'
@@ -296,4 +328,5 @@ window.addEventListener('pagehide', () => {
   finish()
 })
 render()
+updatePanel()
 display()

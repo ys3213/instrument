@@ -40,12 +40,42 @@
           <span>開始演奏</span>
         </button>
         <div class="clock"><i id="beat"></i><span id="tempo">尚未播放</span></div>
-        <div class="tabs" aria-label="節拍細分">
+        <div class="tabs" aria-label="心率倍率">
+          <button id="half" aria-pressed="false">½×</button>
           <button id="single" aria-pressed="true">1×</button>
           <button id="double" aria-pressed="false">2×</button>
         </div>
         <canvas id="spectrum" width="360" height="68" aria-label="輸出頻譜"></canvas>
         <label class="volume">音量 <input id="volume" type="range" min="0" max="100" value="60"><output id="percent">60%</output></label>
+      </section>
+      <section class="set" aria-label="狀態選曲">
+        <div class="selector">
+          <div class="now">
+            <h2 id="styleName">Nocturne</h2>
+            <span id="mode">D minor</span>
+          </div>
+          <div id="styles" aria-label="手動選擇曲風"></div>
+          <button id="resense">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4v6h-6M3 20v-6h6M20 9a8.5 8.5 0 0 0-15-2M4 15a8.5 8.5 0 0 0 15 2"/></svg>
+            重新感應
+          </button>
+        </div>
+        <div class="sensed">
+          <strong id="mood"></strong>
+          <span id="heartSense"></span>
+          <span><i id="swatch"></i><span id="clothes"></span></span>
+          <span id="light"></span>
+          <span id="move"></span>
+          <span id="match"></span>
+        </div>
+        <div class="mix">
+          <div>
+            <div id="chords"></div>
+            <small id="source">等待演奏</small>
+          </div>
+          <div id="rack" aria-label="即時效果器"></div>
+          <button id="fill" disabled>試聽過門</button>
+        </div>
       </section>
       <section class="heartPanel" aria-label="Apple Watch 心率">
         <div class="readings">
@@ -111,9 +141,9 @@
         <div class="audio">
           <button id="sound" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h4l6-5v16l-6-5H2zM16 8q4 4 0 8m3-11q7 7 0 14"/></svg>
-            <span id="soundLabel">開啟泛音</span>
+            <span id="soundLabel">開啟氣刷</span>
           </button>
-          <button id="audition">試聽泛音</button>
+          <button id="audition">試聽氣刷</button>
         </div>
       </section>
       <footer>

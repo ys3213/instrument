@@ -77,6 +77,7 @@ export function fastMotion(onAttack) {
         for (const p of [...pose, ...hands, ...cheeks]) {
           if (!p || p.visibility < .55 || !changed(previous, pixels, p.x, p.y)) continue
           moved = time
+          if (!onAttack) continue
           const step = displacement(previous, pixels, p.x, p.y)
           if (step >= 2) speed = Math.max(speed, step / (dt * H))
         }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BlinkDetector, BodyMetrics } from '../src/body-metrics.js'
-import { space } from '../src/glass.js'
+import { space } from '../src/air.js'
 
 const point = (x, y) => ({ x, y })
 function face(width, left = .07, right = left) {
@@ -20,7 +20,7 @@ test('one short bilateral closure produces exactly one blink on reopening', () =
   const b = new BlinkDetector()
   const events = [.06, .58, .9, .33, .12, .04, .09, .71, .15]
     .map((v, i) => b.update(face(.2, v), i * 60))
-  assert.deepEqual(events, [false, false, false, false, true, false, false, false, true])
+  assert.deepEqual(events, [false, false, false, false, true, false, false, false, false])
 })
 
 test('reject winks, starting closed, long closure, missing frames and chatter', () => {
@@ -35,6 +35,9 @@ test('reject winks, starting closed, long closure, missing frames and chatter', 
   assert.equal(b.update(open, 1800), true)
   assert.equal(b.update(shut, 1850), false)
   assert.equal(b.update(open, 1900), false)
+  for (let t = 2000; t < 3500; t += 100) b.update(open, t)
+  b.update(shut, 3500)
+  assert.equal(b.update(open, 3600), true)
 })
 
 test('blink switch clears the envelope and never replays a pending blink', () => {

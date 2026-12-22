@@ -33,7 +33,7 @@ export class BlinkDetector {
       const duration = this.closedAt == null ? 0 : time - this.closedAt
       this.closedAt = null
       this.armed = true
-      if (duration >= 20 && duration <= 450 && time - this.lastBlink > 190) {
+      if (duration >= 20 && duration <= 450 && time - this.lastBlink >= 1800) {
         this.lastBlink = time
         return true
       }
