@@ -1,6 +1,6 @@
-# Pulse ｜ 心率輸入測試
+# Pulse ｜ 心率與身體感測
 
-目前為第一階段。Apple Watch SE 量測心率，iPhone 的 HeartCast 透過藍牙廣播，Mac 上的 Chrome 接收。網頁只在記憶體保留這次連線的短期資料，不會儲存或上傳心率。畫面中的心形在每次收到有效通知時微動，通知頻率不等於每次心跳。
+Apple Watch SE 量測心率，iPhone 的 HeartCast 透過藍牙廣播，Mac 上的 Chrome 接收。網頁只在記憶體保留這次連線的短期資料，不會儲存或上傳心率。畫面中的心形在每次收到有效通知時微動，通知頻率不等於每次心跳。
 
 ## 在 Mac 上開啟
 
@@ -46,6 +46,32 @@ npm run dev
 
 - `npm test` 用 Node 內建測試驗證 BLE 封包、訂閱與清理、校準、時間窗、濾波和斷訊。
 - `npm run build` 產生靜態 `dist/`，資源路徑相對於網頁。以 `npm run preview` 本機預覽。這一階段根目錄暫時轉到 `heart.html`，保留 `index.html` 作為後續投影入口。
-- 第一階段驗證紀錄：9 項測試通過。Chrome 使用模擬通知檢查等待、收訊、校準、停送、恢復及重新連線。實體 Apple Watch SE 和 iPhone 廣播仍待現場驗收。下一階段為鏡頭動作與呼吸感測。
+- 第一階段驗證紀錄：9 項測試通過。Chrome 使用模擬通知檢查等待、收訊、校準、停送、恢復及重新連線。實體 Apple Watch SE 和 iPhone 廣播仍待現場驗收。
 
 參考 [HeartCast 連線與權限說明](https://www.heartcast.app/faq-help-support-issues/)、[Chrome Web Bluetooth](https://developer.chrome.com/docs/capabilities/bluetooth)、[Bluetooth SIG Heart Rate Service](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/HRS_v1.0/out/en/index-en.html)。
+
+## 第二階段 ｜ 鏡頭與眨眼試演
+
+執行 `npm run dev` 後，用 Mac 版 Chrome 開啟 [身體感測控制台](http://localhost:5173/admin.html)。不需要手錶。心率頁和控制台可從各自頁尾另開分頁，現階段兩者獨立運作。
+
+1. 按「啟動鏡頭」並允許存取相機。切到「鏡頭」檢查構圖，正面對光，讓一個人的臉、雙肩、雙手同時入鏡。下方圓點變黑表示已辨識到相應部位。切回「視覺」看效果。
+2. 慢慢前傾再退遠，觀察「鏡頭遠近」、取景和混響。各停留一秒，按「試聽一次」比較尾音。沒有追蹤到遠近時，手動試聽使用中間值。
+3. 預設開啟眨眼辨識，音訊預設關閉。調低播放音量，按「開啟泛音」，正面自然眨眼。重新睜眼時應看見一個短暫光點，計數增加一次，聽見一顆玻璃音。關掉「眨眼觸發」後三者都應停止新增，其他指標仍會更新。手動試聽獨立運作。
+4. 張開雙臂、抬手、快速揮手，再放下雙手。靜止後緩慢呼吸，觀察肩膀上移與下降。按「停止鏡頭」釋放相機並清除本次計數。
+
+| 訊號 | 輸入與回饋 |
+| --- | --- |
+| motionEnergy | 肩、肘、手腕移動速度經死區與 EMA，控制線條起伏。 |
+| swingImpulse | 手臂或手腕速度急升時送出 swing，間隔至少 420 ms，脈衝以 260 ms 時間常數衰減。 |
+| breathPhase | 雙肩平均高度快慢 EMA 的差值。平穩時約 0.5，大動作或肩寬快速變化時暫停估計。只能反映肩部起伏，無法直接量到氣流。 |
+| postureSpread | 手腕間距與高度按肩寬正規化，雙腕出框時暫停。 |
+| proximity | 以畫面高度正規化，臉寬與肩寬各占 70% 和 30%，若只辨識一種就用該種。0 為遠景，混響 88%、取景 0.72 倍。1 為近景，混響 8%、取景 1.44 倍。鏡頭視角和轉身都會影響估值，無公尺單位。 |
+| blinkPulse | 左右眼閉合分數都超過 0.46、20 至 450 ms 內雙眼回到 0.28 以下，才送出一次 blink。間隔至少 190 ms，脈衝以 150 ms 時間常數衰減。 |
+
+**排錯**　完全沒畫面時先檢查 Chrome 網站相機權限和 macOS「隱私權與安全性 → 相機」。臉部圓點未亮時先靠近、增加正面光線，避開眼鏡反光。眨眼太短或辨識幀率偏低可能漏判。若有計數但無聲，確認「開啟泛音」已切到「關閉泛音」並用「試聽一次」檢查輸出。啟動時開發者工具可能將 TensorFlow Lite 的 XNNPACK CPU 初始化 INFO 訊息標成紅色，可檢查狀態與 fps 是否持續更新。
+
+**執行環境**　MediaPipe Tasks Vision 1.5.0 以 Worker 在本機推論，只請求相機、不錄音、不保存或上傳影像。臉部每個推論影格更新，姿勢與手部交替處理。模型和 WebAssembly 隨靜態網站部署，首次下載請預留載入時間。
+
+**模型來源**　Google MediaPipe float16 v1 的 [Face Landmarker](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task)、[Pose Landmarker Lite](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task)、[Hand Landmarker](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task)。原始模型放在 `public/models/`。
+
+**驗證紀錄**　18 項 Node 測試及靜態建置通過。Chrome 以公開測試影像建立模擬串流，驗證三個真實模型、遠近映射、停止相機。使用合成雙眼分數驗證開關、計數、音符與微光，以離線 Web Audio 比較尾音。尚待實體鏡頭驗證自然眨眼、現場光線與動作靈敏度。現階段為控制台試演，下一步將泛音及空間參數接入完整聲音引擎，投影視覺留待第四階段。

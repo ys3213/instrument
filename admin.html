@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pulse · 身體感測</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./src/heart.css">
+    <link rel="stylesheet" href="./src/admin.css">
+    <script type="module" src="./src/admin.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap toolbar">
+        <h1>
+          <svg viewBox="0 0 36 32" class="logo" aria-hidden="true"><path d="M2 14v4m5-9v14m5-20v26m5-19v12m5-17v22m5-17v12m5-8v4"/></svg>
+          Pulse <span>身體感測</span>
+        </h1>
+        <div class="connection">
+          <span id="state" role="status">未啟動</span>
+          <button id="camera">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg>
+            <span id="action">啟動鏡頭</span>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <p id="notice" role="alert" hidden></p>
+      <section class="studio">
+        <div>
+          <div class="heading">
+            <h2>空間預覽</h2>
+            <div class="tabs">
+              <button id="fieldTab" aria-pressed="true">視覺</button>
+              <button id="videoTab" aria-pressed="false" disabled>鏡頭</button>
+            </div>
+          </div>
+          <div class="stage">
+            <canvas id="field" width="1280" height="800" aria-label="遠近與眨眼的視覺預覽"></canvas>
+            <video muted playsinline></video>
+            <div id="spark" aria-hidden="true"></div>
+          </div>
+          <div class="status">
+            <span id="face">臉部</span><span id="body">雙肩</span><span id="hand">手部</span>
+            <span id="fps">— fps</span>
+          </div>
+        </div>
+        <div class="signals">
+          <div class="heading"><h2>即時訊號</h2><small>0 – 1</small></div>
+          <div id="meters"></div>
+        </div>
+      </section>
+      <section class="controls">
+        <div>
+          <h3>空間混響</h3>
+          <p id="wet">—</p>
+        </div>
+        <div>
+          <h3>取景倍率</h3>
+          <p id="zoom">—</p>
+        </div>
+        <div>
+          <label>眨眼觸發 <input type="checkbox" id="blink" role="switch" checked></label>
+          <p><span id="blinks">0</span> <small>次</small></p>
+        </div>
+        <div class="audio">
+          <button id="sound" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h4l6-5v16l-6-5H2zM16 8q4 4 0 8m3-11q7 7 0 14"/></svg>
+            <span id="soundLabel">開啟泛音</span>
+          </button>
+          <button id="audition">試聽一次</button>
+        </div>
+      </section>
+      <footer>
+        <span id="hint">正面面向鏡頭，讓雙肩與手腕入鏡。影像只在本機處理。</span>
+        <a href="./heart.html" target="_blank" rel="noopener">心率監測 ↗</a>
+      </footer>
+    </main>
+  </body>
+</html>

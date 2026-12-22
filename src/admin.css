@@ -1,0 +1,54 @@
+.studio { display: grid; grid-template-columns: 1.65fr 1fr; gap: 6%; padding: 34px 0 24px }
+.studio > div { min-width: 0 }
+.heading { height: 38px; margin-bottom: 20px }
+.tabs { display: flex; background: #f0f1f1; border-radius: 40px; padding: 3px }
+.tabs button { background: transparent; color: #333; font-size: 13px; height: 29px; padding: 0 16px; border: 0 }
+.tabs button[aria-pressed=true], .tabs button:hover:enabled { background: white; box-shadow: 0 1px 3px #0001 }
+.stage { aspect-ratio: 1.6; position: relative; background: #08090a; overflow: hidden; border-radius: 6px }
+.stage canvas, video { position: absolute; width: 100%; height: 100% }
+video { opacity: 0; transform: scaleX(-1); object-fit: contain }
+.stage.preview video { opacity: 1 }
+.stage.preview canvas { visibility: hidden }
+#spark { position: absolute; opacity: 0; width: 4px; height: 4px; background: white; border-radius: 50%; box-shadow: 0 0 6px 2px #fff, 0 0 20px 6px #fffa }
+.status { display: flex; align-items: center; gap: 18px; color: var(--gray); font-size: 13px; padding-top: 16px }
+.status span:not(:last-child)::before { content: ''; display: inline-block; margin-right: 7px; width: 6px; height: 6px; border: 1px solid #acadae; border-radius: 50%; vertical-align: 1px }
+.status span[data-live]::before { background: #171818; border-color: #171818 }
+#fps { margin-left: auto }
+.signals { display: flex; flex-direction: column }
+#meters { display: grid; flex: 1; align-content: space-between; padding-bottom: 30px; gap: 14px }
+#meters label { display: flex; align-items: center; gap: 10px; font-size: 15px }
+#meters small { font-size: 12px; color: #707274 }
+#meters output { margin-left: auto; font-size: 19px; letter-spacing: -.025em }
+.track { height: 4px; background: #edeef0; margin-top: 10px; border-radius: 2px }
+.track i { display: block; background: #171818; height: 100%; border-radius: inherit; transform-origin: left; transform: scaleX(0) }
+.controls { border-top: 1px solid var(--rule); padding: 28px 0; display: grid; grid-template-columns: 1fr 1fr 1.2fr auto; align-items: center }
+.controls > div + div { border-left: 1px solid var(--rule); padding-left: clamp(18px, 3vw, 48px) }
+.controls p { margin-top: 10px; font-size: 32px; letter-spacing: -.04em }
+.controls h3, .controls label { font-size: 15px; display: flex; align-items: center; gap: 16px; height: 22px; color: #484a4b }
+.controls label { cursor: pointer; width: fit-content }
+#blink { margin: 0; appearance: none; cursor: pointer; background: #c5c6c8; width: 35px; height: 21px; padding: 3px; border-radius: 14px }
+#blink:checked { background: #171818 }
+#blink::before { display: block; content: ''; width: 15px; height: 15px; background: white; border-radius: 50%; transition: transform .18s }
+#blink:checked::before { transform: translateX(14px) }
+.audio { display: flex; gap: 10px; align-items: center; min-height: 70px }
+.audio button { background: white; color: #171818; border-color: #c8cacc; padding-inline: 16px; height: 40px }
+.audio button:hover:enabled { background: #eee }
+.audio button[aria-pressed=true] { background: #171818; color: white }
+.audio button[aria-pressed=true]:hover { background: #333 }
+@media (max-width: 1000px) {
+  .studio { gap: 4%; grid-template-columns: 1.4fr 1fr }
+  .stage { aspect-ratio: 1.32 }
+  .stage canvas { object-fit: cover }
+  .audio { flex-direction: column }
+  .audio button { width: 100%; justify-content: center }
+  #meters { padding: 0 }
+}
+@media (max-width: 760px) {
+  .studio { grid-template-columns: 1fr; gap: 24px; padding-top: 18px }
+  .heading { margin-bottom: 12px }
+  .stage { aspect-ratio: 1.6 }
+  .controls { grid-template-columns: 1fr 1fr; row-gap: 24px }
+  .controls > div:nth-child(3) { border: 0; padding: 0 }
+  .controls .audio button { padding-inline: 8px }
+  #meters { gap: 18px }
+}
