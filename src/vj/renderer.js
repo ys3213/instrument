@@ -1,0 +1,142 @@
+import { fluid } from './fluid.js'
+import { common, optics, grade, points, spark } from './optics.js'
+import { forms, palette } from './palette.js'
+
+const triangle = `#version 300 es
+out vec2 uv;
+void main(){
+  uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+  gl_Position=vec4(uv*2.-1.,0.,1.);
+}`
+
+export function createRenderer(canvas) {
+  const gl = canvas.getContext('webgl2', { alpha:false, antialias:false, depth:false })
+  if (!gl?.getExtension('EXT_color_buffer_float')) throw Error('WebGL 2 / float buffer unavailable')
+  const programs = {}
+  function compile(type, code) {
+    const shader = gl.createShader(type)
+    gl.shaderSource(shader, code)
+    gl.compileShader(shader)
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader))
+    return shader
+  }
+  function link(name, vert, frag) {
+    const program = gl.createProgram()
+    gl.attachShader(program, compile(gl.VERTEX_SHADER, vert))
+    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, frag))
+    gl.linkProgram(program)
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program))
+    const uniforms = {}
+    for (let i=0; i<gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); i++) {
+      const key = gl.getActiveUniform(program, i).name
+      uniforms[key] = gl.getUniformLocation(program, key)
+    }
+    programs[name] = { program, uniforms }
+  }
+  for (const [name,code] of Object.entries({ ...fluid, optics, grade })) {
+    link(name, triangle, '#version 300 es\n' + common + '\nin vec2 uv; out vec4 frag; void main(){' + code + '}')
+  }
+  link('particles', points, spark)
+
+  function buffer(w,h,half=true) {
+    const texture = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, texture)
+    gl.texStorage2D(gl.TEXTURE_2D,1,half ? gl.RGBA16F : gl.RGBA8,w,h)
+    for (const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D,k,gl.LINEAR)
+    for (const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE)
+    const fb = gl.createFramebuffer()
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fb)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0)
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) throw Error('Framebuffer incomplete')
+    return { texture, fb, w, h }
+  }
+  const pair = (...args) => [buffer(...args),buffer(...args)]
+  const V=pair(256,144), P=pair(256,144), C=[buffer(256,144)]
+  const D=pair(896,504), Q=pair(128,128)
+  let F=[], pixels=1750000, check=0, frames=0
+  const u={ time:0, dt:1/60, cell:[1/256,1/144], form:[1,0,0,0], cold:[.45,.78,.8], warm:[1,.52,.26] }
+  // 每一個 pass 只讀上一張紋理，寫完才交換前後緩衝。
+  function draw(name,out,inputs) {
+    const {program,uniforms}=programs[name]
+    const target=out?.at(-1)
+    gl.bindFramebuffer(gl.FRAMEBUFFER,target?.fb ?? null)
+    gl.viewport(0,0,target?.w ?? canvas.width,target?.h ?? canvas.height)
+    gl.useProgram(program)
+    let slot=0
+    for (const key in uniforms) {
+      const loc=uniforms[key]
+      if (inputs[key]) {
+        gl.activeTexture(gl.TEXTURE0+slot)
+        gl.bindTexture(gl.TEXTURE_2D,inputs[key][0].texture)
+        gl.uniform1i(loc,slot++)
+      } else {
+        const v=u[key]
+        if (Array.isArray(v)) gl['uniform'+v.length+'fv'](loc,v)
+        else gl.uniform1f(loc,v)
+      }
+    }
+    if (name==='particles') {
+      gl.enable(gl.BLEND)
+      gl.blendFunc(gl.SRC_ALPHA,gl.ONE)
+      gl.drawArrays(gl.POINTS,0,128*128)
+      gl.disable(gl.BLEND)
+    } else gl.drawArrays(gl.TRIANGLES,0,3)
+    out?.reverse()
+  }
+  function resize() {
+    const scale=Math.min(devicePixelRatio,Math.sqrt(pixels/(innerHeight*innerWidth)))
+    const w=Math.max(1,Math.round(innerWidth*scale)), h=Math.max(1,Math.round(innerHeight*scale))
+    if (F.length && canvas.width===w && canvas.height===h) return
+    canvas.width=w
+    canvas.height=h
+    u.aspect=w/h
+    for(const f of F) {
+      gl.deleteTexture(f.texture)
+      gl.deleteFramebuffer(f.fb)
+    }
+    F=pair(w,h,false)
+  }
+  let last=0
+  return function render(now,data) {
+    if (now-last<14 && last) return
+    const dt=Math.min(.05,(now-last)/1000)
+    last=now
+    // 投影解析度太高時降低內部像素量，維持模擬及輸入更新。
+    if (!check) check=now
+    if (++frames===120) {
+      if (now-check>2750 && pixels>600000) pixels*=.70
+      check=now
+      frames=0
+    }
+    resize()
+    const {low=0,mid=0,high=0,rms=0,breathPhase=.5,motionEnergy=0,proximity=.5}=data
+    u.time+=dt*(.72+.84*rms+.4*motionEnergy+(data.hr ?? 85)/350)
+    u.dt=dt
+    u.sound=[low,mid,high,rms]
+    u.breath=breathPhase
+    u.motion=motionEnergy
+    u.beat=Math.max(data.pulse ?? 0,low*.65)
+    u.blink=data.blinkPulse ?? 0
+    u.rise=data.riser ?? 0
+    u.level=data.level ?? 1
+    u.zoom=.82+.22*breathPhase+.26*(proximity-.45)+.042*u.beat+.039*low
+    const form=forms[data.id] ?? 0
+    const [cold,warm]=palette(data)
+    for(let i=0;i<4;i++) u.form[i]+=((i===form?1:0)-u.form[i])*dt*2.3
+    for(let i=0;i<3;i++) {
+      u.cold[i]+=(cold[i]-u.cold[i])*dt*1.6
+      u.warm[i]+=(warm[i]-u.warm[i])*dt*1.6
+    }
+    draw('force',V,{V})
+    draw('curl',C,{V})
+    draw('spin',V,{V,C})
+    draw('divergence',C,{V})
+    for(let i=0;i<10;i++) draw('pressure',P,{P,C})
+    draw('project',V,{V,P})
+    draw('ink',D,{V,D})
+    draw('move',Q,{V,Q})
+    draw('optics',F,{V,D,F})
+    draw('particles',[F[0]],{Q})
+    draw('grade',null,{F})
+  }
+}

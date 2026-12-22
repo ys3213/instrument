@@ -1,0 +1,8 @@
+* { box-sizing: border-box }
+body { margin: 0; background: black; color: white; overflow: hidden; height: 100dvh; display: grid; place-items: center }
+body.live { cursor: none }
+#stage { position: fixed; inset: 0; width: 100%; height: 100% }
+#start { position: relative; border: 1px solid #fffb; border-radius: 50%; width: 76px; height: 76px; cursor: pointer; background: black }
+#start::after { content: ''; display: block; margin: auto; width: 12px; height: 12px; border-radius: 50%; background: white }
+#start:hover { border-color: white; box-shadow: 0 0 0 5px #fff2 }
+.live #start { display: none }

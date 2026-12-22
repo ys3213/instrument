@@ -2,10 +2,14 @@
 <html lang="zh-Hant">
   <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Pulse</title>
     <link rel="icon" href="data:,">
-    <!-- 第一階段先導向獨立的感測測試頁，後續這裡是投影入口。 -->
-    <meta http-equiv="refresh" content="0;url=./heart.html">
-    <style>body { background: black }</style>
+    <link rel="stylesheet" href="./src/stage.css">
+    <script type="module" src="./src/stage.js"></script>
   </head>
+  <body>
+    <canvas id="stage" aria-hidden="true"></canvas>
+    <button id="start" aria-label="啟動投影"></button>
+  </body>
 </html>
