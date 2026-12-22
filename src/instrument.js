@@ -87,8 +87,9 @@ export async function createInstrument(ctx, onBeat, volume = .6, first = compose
   function schedule(heart, ratio = 1, audition = false) {
     const now = ctx.currentTime
     if (now - lastFrame > .45) body = {}
-    if (heart.hr != null) lastHeart = heart.hr
-    const target = tempoFor(lastHeart, ratio, song.bpm)
+    // 退出覆寫後僅沿用真實讀數，沒有手錶時恢復律動的試奏速度。
+    if (heart.hr != null && !heart.simulated) lastHeart = heart.hr
+    const target = tempoFor(heart.hr ?? lastHeart, ratio, song.bpm)
     const bpm = clock.bpm == null ? target : clock.bpm + .065 * (target - clock.bpm)
     if (now - lastFX >= .042) {
       lastFX = now

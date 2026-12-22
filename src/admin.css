@@ -193,3 +193,22 @@ footer { padding: 14px 0 }
 #styles { display: block; border-radius: 20px; padding: 0 12px; height: 37px; border: 1px solid var(--rule); background: white; color: inherit; font-size: 13px }
 .now h2 { font-size: clamp(20px,2.15vw,32px) }
 @media (max-width: 740px) { .now { flex-basis: 100% } }
+
+.showbar, .showbar label, #presets, .presets { display:flex; flex-wrap:wrap; align-items:center; gap:12px }
+.showbar, .backup { font-size:13px; border-bottom:1px solid var(--rule); padding:14px 0 }
+.showbar button, .backup button { height:34px; font-size:13px; padding-inline:15px; background:white; color:inherit }
+.showbar button[aria-pressed=true], .backup button[aria-pressed=true], #project { background:#171818; color:white }
+#screenState { color:var(--gray) }
+#routing { margin-left:auto; font-weight:600 }
+.showbar label { gap:6px; cursor:pointer }
+.showbar input { accent-color:#171818; width:15px; height:15px }
+.backup summary { cursor:pointer; width:fit-content }
+.presets { margin:18px 0; justify-content:space-between }
+#faders { display:grid; grid-template-columns:repeat(5,1fr); gap:24px; padding:6px 0 }
+#faders output { float:right }
+#faders input { display:block; width:100%; margin-top:10px; accent-color:#171818 }
+@media(max-width:880px) {
+  #faders { grid-template-columns:repeat(2,1fr) }
+  #routing { margin-left:0 }
+  .showbar { gap:10px }
+}

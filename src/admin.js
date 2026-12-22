@@ -1,3 +1,5 @@
+import { createBackup } from './backup.js'
+import { createShow } from './show.js'
 import { readHeart } from './monitor.js'
 import { startCamera } from './camera.js'
 import { BodyMetrics } from './body-metrics.js'
@@ -24,10 +26,13 @@ let timer, animation, endingTimer
 let ratio = 1
 let fullPreview = false
 let scene = {}
+const backup = createBackup()
+const show = createShow()
+let live = {}, input = {}, heart = {}, lastFrame = -Infinity
 const panel = setPanel(() => instrument)
-el('resense').onclick = () => panel.resense(readHeart(), values, scene)
+el('resense').onclick = () => panel.resense(heart, values, scene)
 el('fill').onclick = () => instrument?.requestFill()
-function updatePanel() { panel.update(readHeart(), values, scene) }
+function updatePanel() { panel.update(heart, values, scene) }
 setInterval(updatePanel, 120)
 let fading = false
 let values = {}
@@ -87,29 +92,24 @@ function spark() {
 
 function receive(data) {
   fullPreview = false
-  values = metrics.update(data)
+  const next = metrics.update(data)
+  next.blink ||= live.blink
+  next.swing ||= live.swing
+  live = next
+  lastFrame = performance.now()
   if (data.scene) scene = data.scene
-  if (!el('blink').checked) values.blinkPulse = null
-  const audible = el('sound').ariaPressed === 'true'
-  instrument?.gesture({ ...values, blink: values.blink && audible })
-  if (values.blink) {
-    count++
-    spark()
-    if (audible && !instrument) brush?.trigger()
-  }
   frames++
   if (data.time - fpsTime >= 1000) {
     el('fps').textContent = Math.round(frames * 1000 / (data.time - fpsTime)) + ' fps'
     frames = 0
     fpsTime = data.time
   }
-  const tracked = values.body || values.hand || values.face
+  const tracked = live.body || live.hand || live.face
   status(tracked ? '追蹤中' : '尋找中', tracked)
-  el('cameraHint').textContent = !values.face ? '未找到臉部。請正面面向鏡頭，確認眼睛清楚可見。' :
-    !values.body ? '請後退一些，讓雙肩入鏡以感測呼吸。' :
-    !values.hand ? '請將雙手移入畫面，確認手腕與手掌清楚可見。' :
+  el('cameraHint').textContent = !live.face ? '未找到臉部。請正面面向鏡頭，確認眼睛清楚可見。' :
+    !live.body ? '請後退一些，讓雙肩入鏡以感測呼吸。' :
+    !live.hand ? '請將雙手移入畫面，確認手腕與手掌清楚可見。' :
     '身體與臉部已入鏡。緩慢靠近可拉近取景並減少混響。'
-  render()
 }
 
 let previewing = false
@@ -131,9 +131,8 @@ function status(message, live = false) {
 function stop(message = '') {
   stopCamera?.()
   stopCamera = null
-  values = {}
+  live = {}
   scene = {}
-  instrument?.gesture({})
   frames = count = 0
   el('cameraNotice').hidden = !message
   el('cameraNotice').textContent = message
@@ -221,6 +220,7 @@ function beat(time, primary) {
   const delay = stamp.performanceTime > 0
     ? stamp.performanceTime + 1000 * (time + .012 - stamp.contextTime) - performance.now()
     : (time + .012 - audio.currentTime) * 1000
+  show.beat(delay)
   const timing = { duration: primary ? 310 : 190, delay: Math.max(0, delay), easing: 'ease-out' }
   el('beat').animate([{ background: '#111', transform: 'scale(1.4)' },
     { background: '#d1d3d4', transform: 'scale(1)' }], timing)
@@ -244,12 +244,12 @@ function display() {
 }
 
 function schedule() {
-  const heart = readHeart()
-  instrument.schedule(heart, ratio, fullPreview)
+  const preview = fullPreview && !input.demoBody
+  instrument.schedule(heart, ratio, preview)
   const bpm = instrument.clock.bpm
-  const status = (heart.hr ? '' : instrument.hasHeart ? '沿用 ' : '試奏 ') + bpm.toFixed(1) + ' BPM'
+  const status = (input.demoHeart ? '模擬 ' : heart.hr ? '' : instrument.hasHeart ? '沿用 ' : '試奏 ') + bpm.toFixed(1) + ' BPM'
   const samples = instrument.missing.length ? '合成補位 ' + instrument.missing.length : '本機取樣'
-  const source = samples + (fullPreview ? ' · 全聲部試聽' : stopCamera ? ' · 動作編曲' : ' · 基礎律動')
+  const source = samples + (preview ? ' · 全聲部試聽' : input.demoBody ? ' · 動作模擬' : stopCamera ? ' · 動作編曲' : ' · 基礎律動')
   if (el('source').textContent !== source) el('source').textContent = source
   if (el('tempo').textContent !== status) el('tempo').textContent = status
 }
@@ -258,7 +258,7 @@ function finish() {
   clearInterval(timer)
   clearTimeout(endingTimer)
   cancelAnimationFrame(animation)
-  if (instrument) instrument.dispose()
+  if (instrument) { show.stop(); instrument.dispose() }
   else audio?.close()
   panel.reset()
   el('fill').disabled = true
@@ -278,9 +278,10 @@ el('play').onclick = async () => {
   panel.lock(true)
   if (instrument) {
     fading = true
+    show.fade()
     instrument.fadeOut()
     clearInterval(timer)
-    timer = setInterval(() => instrument.schedule(readHeart(), ratio, fullPreview), 18)
+    timer = setInterval(() => instrument.schedule(heart, ratio, fullPreview && !input.demoBody), 18)
     el('fill').disabled = el('resense').disabled = true
     el('tempo').textContent = '淡出中'
     el('play').disabled = el('sound').disabled = el('audition').disabled = true
@@ -300,9 +301,10 @@ el('play').onclick = async () => {
     }
     await prepareSound()
     const { createInstrument } = await import('./instrument.js')
-    const initial = panel.begin(readHeart(), values, scene)
+    const initial = panel.begin(heart, values, scene)
     instrument = await createInstrument(audio, beat, el('volume').valueAsNumber / 100, initial)
     // 演奏中鏡頭斷線時收回到基礎律動，不會突然開啟試聽的所有聲部。
+    show.start(instrument)
     fullPreview = !stopCamera
     panel.lock(false)
     el('audition').disabled = el('sound').disabled = el('resense').disabled = el('fill').disabled = false
@@ -322,6 +324,34 @@ el('play').onclick = async () => {
     el('audioNotice').hidden = false
   }
 }
+
+// 攝影機、模擬輸入與投影共用一條連續訊號管線，瞬態只消費一次。
+let paintTime = 0
+function updateInputs() {
+  const now = performance.now()
+  input = backup.read(readHeart(), now-lastFrame < 450 ? live : {})
+  heart = input.heart
+  values = input.body
+  live.swing = live.blink = false
+  if (!el('blink').checked) {
+    values.blinkPulse = null
+    values.blink = false
+  }
+  const audible = el('sound').ariaPressed === 'true'
+  instrument?.gesture({ ...values, blink: values.blink && audible })
+  if (values.blink) {
+    count++
+    spark()
+    if (audible && !instrument) brush?.trigger()
+  }
+  show.send(instrument,heart,values,scene,el('routing').textContent)
+  if (now-paintTime > (stopCamera || input.demoBody ? 65 : 300) || values.blink) {
+    paintTime=now
+    render()
+  }
+}
+setInterval(updateInputs, 32)
+updateInputs()
 
 window.addEventListener('pagehide', () => {
   stop()

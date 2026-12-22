@@ -31,3 +31,16 @@ test('every groove maps to a form and wardrobe, light, trend and mode change the
     assert.notDeepEqual(palette(change),palette({}))
   }
 })
+
+test('ripple spectrum locates a narrow peak and retains sixteen bounded bands', () => {
+  const read = spectrumReader({
+    frequencyBinCount:512, fftSize:1024, context:{sampleRate:48000},
+    getFloatFrequencyData(bins) { bins.fill(-Infinity); bins[32] = -23 },
+    getFloatTimeDomainData(data) { data.fill(0) },
+  })
+  const {spectrum}=read()
+  assert.equal(spectrum.length,16)
+  assert.ok(spectrum.every(n=>n>=0 && n<=1))
+  assert.ok(spectrum[9]>0)
+  assert.equal(spectrum.filter(n=>n>0).length,1)
+})

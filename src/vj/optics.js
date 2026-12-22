@@ -5,6 +5,7 @@ uniform sampler2D V,C,P,D,Q,F;
 uniform vec2 cell;
 uniform float time,dt,aspect,beat,breath,rise,motion,zoom,blink,level;
 uniform vec4 sound,form;
+uniform float bands[16];
 uniform vec3 cold,warm;
 #define tex texture
 #define dx vec2(cell.x,0.)
@@ -21,7 +22,11 @@ export const optics = `
   vec2 ratio=vec2(aspect,1.);
   vec2 p=(uv-.5)*ratio/zoom;
   float radius=length(p);
-  float ripple=rise*sin(radius*57.-(1.-rise)*23.)*.024;
+  float freq=abs(atan(p.y,p.x))*4.77;
+  int bandIndex=min(14,int(freq));
+  float amp=mix(bands[bandIndex],bands[bandIndex+1],smoothstep(0.,1.,fract(freq)));
+  float ripple=rise*sin(radius*57.-(1.-rise)*23.+amp*2.)*(.018+.058*amp);
+  p+=rise*amp*.015*vec2(sin(62.*p.y+time),cos(47.*p.x-time));
   p*=1.+ripple;
   vec2 coord=.5+p/ratio;
   vec2 v=tex(V,coord).xy;

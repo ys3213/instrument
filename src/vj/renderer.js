@@ -65,7 +65,9 @@ export function createRenderer(canvas) {
     let slot=0
     for (const key in uniforms) {
       const loc=uniforms[key]
-      if (inputs[key]) {
+      if (key==='bands[0]') {
+        gl.uniform1fv(loc,u.spectrum)
+      } else if (inputs[key]) {
         gl.activeTexture(gl.TEXTURE0+slot)
         gl.bindTexture(gl.TEXTURE_2D,inputs[key][0].texture)
         gl.uniform1i(loc,slot++)
@@ -96,6 +98,7 @@ export function createRenderer(canvas) {
     }
     F=pair(w,h,false)
   }
+  const silence=new Float32Array(16)
   let last=0
   return function render(now,data) {
     if (now-last<14 && last) return
@@ -113,6 +116,7 @@ export function createRenderer(canvas) {
     u.time+=dt*(.72+.84*rms+.4*motionEnergy+(data.hr ?? 85)/350)
     u.dt=dt
     u.sound=[low,mid,high,rms]
+    u.spectrum=data.spectrum ?? silence
     u.breath=breathPhase
     u.motion=motionEnergy
     u.beat=Math.max(data.pulse ?? 0,low*.65)

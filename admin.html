@@ -77,6 +77,20 @@
           <button id="fill" disabled>試聽過門</button>
         </div>
       </section>
+      <section class="showbar">
+        <button id="project">開啟投影 ↗</button>
+        <span id="screenState" role="status">投影未連線</span>
+        <button id="mapping" aria-pressed="false">遙測圖層　M</button>
+        <span id="routing">Live</span>
+        <label><input type="checkbox" id="demoHeart">模擬心率</label>
+        <label><input type="checkbox" id="demoBody">模擬動作</label>
+        <button id="goLive">回到 Live</button>
+      </section>
+      <details class="backup">
+        <summary>備援預設與手動微調</summary>
+        <div class="presets"><div id="presets"></div><button id="simBlink">模擬眨眼</button></div>
+        <div id="faders"></div>
+      </details>
       <section class="heartPanel" aria-label="Apple Watch 心率">
         <div class="readings">
           <div class="current">

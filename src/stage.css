@@ -6,3 +6,13 @@ body.live { cursor: none }
 #start::after { content: ''; display: block; margin: auto; width: 12px; height: 12px; border-radius: 50%; background: white }
 #start:hover { border-color: white; box-shadow: 0 0 0 5px #fff2 }
 .live #start { display: none }
+
+#telemetry { position:fixed; inset:0; display:grid; grid-template-columns:23% 23%; grid-template-rows:auto 1fr; justify-content:space-between; padding:6vh 5vw 8vh; pointer-events:none; opacity:0; transition:opacity .55s; text-transform:uppercase; font:500 clamp(11px,1.12vw,24px)/1.25 -apple-system,"Helvetica Neue",sans-serif; letter-spacing:.08em; text-shadow:0 1px 5px black; background:linear-gradient(90deg,#000b,transparent 38%,transparent 62%,#000b) }
+.live #telemetry.visible { opacity:var(--level,1) }
+#telemetry header, #telemetry b { display:flex; align-items:baseline; justify-content:space-between; font-weight:500 }
+#telemetry header { grid-column:1 / 3; font-size:1.15em; padding-bottom:3vh; border-bottom:1px solid #fff4 }
+#telemetry section { display:grid; align-items:end; min-height:0 }
+#telemetry small { display:block; font-size:.74em; opacity:.78; letter-spacing:.12em }
+#telemetry output { font:normal .95em "SF Mono",monospace; letter-spacing:0 }
+#telemetry canvas { width:100%; height:5vh; display:block; margin:.9vh 0 }
+@media(max-aspect-ratio: 1/1) { #telemetry {grid-template-columns:44% 44%; padding:5vh 4vw} }
