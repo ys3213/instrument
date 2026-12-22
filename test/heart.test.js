@@ -1,0 +1,129 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { HeartMetrics, STALE_MS } from '../src/heart-metrics.js'
+import { parseHeartRate, connectHeartCast } from '../src/heartcast.js'
+
+const packet = (...bytes) => new DataView(Uint8Array.from(bytes).buffer)
+
+test('BLE flags select UINT8 or little-endian UINT16, ignoring optional fields', () => {
+  assert.equal(parseHeartRate(packet(0x10, 84, 0x20, 0x03)), 84)
+  assert.equal(parseHeartRate(packet(0x07, 1, 1)), 257)
+  assert.equal(parseHeartRate(packet(0x01, 129, 0)), 129)
+})
+
+test('reject truncated, zero and no-contact measurements', () => {
+  for (const bytes of [[], [0], [1, 80], [0, 0], [4, 88]]) {
+    assert.equal(parseHeartRate(packet(...bytes)), null)
+  }
+})
+
+test('require a stable period, then keep baseline until manually recalibrated', () => {
+  const m = new HeartMetrics()
+  m.add(90, 0)
+  m.add(70, 1000)
+  m.add(71, 4000)
+  assert.equal(m.hrBaseline, null)
+  m.add(72, 5000)
+  assert.equal(m.hrBaseline, 71)
+  m.add(87, 6000)
+  const data = m.read(6000)
+  assert.equal(data.raw, 87)
+  assert.ok(data.hr > 72 && data.hr < 87)
+  assert.equal(data.hrOffset, data.hr - 71)
+  assert.ok(m.calibrate(6000))
+  assert.equal(m.read(6000).hrOffset, 0)
+})
+
+test('use elapsed time and compute BPM dispersion, not RR variability', () => {
+  const m = new HeartMetrics()
+  m.add(60, 0)
+  m.add(64, 1000)
+  assert.equal(m.read(1000).hrDelta, null)
+  m.add(68, 4000)
+  const data = m.read(4000)
+  const [, b, c] = m.history
+  const slope = (-5 * 60 - 2 * b.raw + 7 * c.raw) / 26
+  assert.ok(Math.abs(data.hrDelta - slope) < 0.000001)
+  assert.equal(data.hrVolatility, Math.sqrt(32 / 3))
+})
+
+test('rise, fall and settle as old samples leave the windows', () => {
+  const m = new HeartMetrics()
+  for (let s = 0; s <= 10; s++) m.add(60 + 2 * s, s * 1000)
+  assert.ok(m.hrDelta > 1.8)
+  for (let s = 11; s <= 20; s++) m.add(100 - 2 * s, s * 1000)
+  assert.ok(m.hrDelta < -1.6)
+  for (let s = 21; s <= 45; s++) m.add(60, s * 1000)
+  assert.ok(Math.abs(m.hrDelta) < 0.01)
+  assert.ok(m.hrVolatility < 0.02)
+  assert.equal(m.history.length, 31)
+})
+
+test('stale readings cannot calibrate or contribute to the next trend', () => {
+  const m = new HeartMetrics()
+  m.add(60, 0)
+  m.add(61, 2000)
+  m.add(62, 4000)
+  const later = 4000 + STALE_MS
+  assert.equal(m.read(later).hr, null)
+  assert.equal(m.calibrate(later), false)
+  m.add(90, later)
+  assert.equal(m.read(later).hr, 90)
+  assert.equal(m.hrDelta, null)
+  assert.equal(m.hrBaseline, 61)
+})
+
+test('request the correct service, receive notifications and detach after a drop', async () => {
+  const device = new EventTarget()
+  const characteristic = new EventTarget()
+  const samples = []
+  let drops = 0
+  characteristic.startNotifications = async () => {
+    characteristic.value = packet(0, 75)
+    characteristic.dispatchEvent(new Event('characteristicvaluechanged'))
+  }
+  device.gatt = {
+    connected: true,
+    connect: async () => device.gatt,
+    disconnect: () => { device.gatt.connected = false },
+    getPrimaryService: async id => {
+      assert.equal(id, 0x180d)
+      return {
+        getCharacteristic: async key => {
+          assert.equal(key, 0x2a37)
+          return characteristic
+        },
+      }
+    },
+  }
+  navigator.bluetooth = {
+    requestDevice: async options => {
+      assert.ok(options.filters[0].services.includes(0x180d))
+      return device
+    },
+  }
+  await connectHeartCast(bpm => samples.push(bpm), () => drops++)
+  device.dispatchEvent(new Event('gattserverdisconnected'))
+  characteristic.dispatchEvent(new Event('characteristicvaluechanged'))
+  assert.deepEqual(samples, [75])
+  assert.equal(drops, 1)
+  assert.equal(device.gatt.connected, false)
+})
+
+test('two samples alone do not establish a baseline or a trend', () => {
+  const m = new HeartMetrics()
+  m.add(74, 0)
+  m.add(74, 5000)
+  assert.equal(m.hrBaseline, null)
+  assert.equal(m.hrDelta, null)
+  assert.equal(m.hrVolatility, null)
+})
+
+test('sparse notifications can age out of the 10 s and 15 s windows separately', () => {
+  const m = new HeartMetrics()
+  for (const time of [0, 2000, 4000, 13000]) m.add(73, time)
+  assert.equal(m.hrDelta, null)
+  assert.equal(m.hrVolatility, 0)
+  m.add(73, 22000)
+  assert.equal(m.hrVolatility, null)
+})

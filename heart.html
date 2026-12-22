@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pulse · 心率監測</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./src/heart.css">
+    <script type="module" src="./src/monitor.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap toolbar">
+        <h1>
+          <svg viewBox="0 0 36 32" class="logo" aria-hidden="true"><path d="M2 14v4m5-9v14m5-20v26m5-19v12m5-17v22m5-17v12m5-8v4"/></svg>
+          Pulse <span>心率監測</span>
+        </h1>
+        <div class="connection">
+          <span id="state" role="status">未連線</span>
+          <button id="connect">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12-6 5V1l6 5L6 18"/></svg>
+            <span id="action">連接 HeartCast</span>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <p id="notice" role="alert" hidden></p>
+      <section class="hero" aria-label="心率訊號">
+        <div class="reading">
+          <h2>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3 12C-2 6 6-1 12 5c6-6 14 1 9 7Z"/></svg>
+            即時心率
+          </h2>
+          <div class="primary"><span id="hr">– –</span> BPM</div>
+          <div class="source">HeartCast 原始值 <strong id="raw">—</strong> BPM</div>
+          <button id="calibrate" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg>
+            設定目前心率為基準
+          </button>
+        </div>
+        <div class="art" aria-hidden="true">
+          <canvas id="heart" width="1200" height="720"></canvas>
+        </div>
+      </section>
+      <section class="metrics" aria-label="心率指標">
+        <div>
+          <h3><svg viewBox="0 0 24 24"><path d="M2 12h6m8 0h6"/><circle cx="12" cy="12" r="4"/></svg>基準心率</h3>
+          <p><strong id="hrBaseline">—</strong> BPM</p>
+        </div>
+        <div>
+          <h3><svg viewBox="0 0 24 24"><path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/></svg>基準偏移</h3>
+          <p><strong id="hrOffset">—</strong> BPM</p>
+        </div>
+        <div>
+          <h3><svg viewBox="0 0 24 24"><path d="m2 18 7-8 5 4 8-10m-7 0h7v7"/></svg>心率斜率 <small>10 s</small></h3>
+          <p><strong id="hrDelta">—</strong> BPM/s</p>
+        </div>
+        <div>
+          <h3><svg viewBox="0 0 24 24"><path d="M1 12h5l3-9 5 18 3-13 2 4h4"/></svg>短期波動 <small>15 s</small></h3>
+          <p><strong id="hrVolatility">—</strong> BPM</p>
+        </div>
+      </section>
+      <section class="timeline" aria-label="最近 30 秒心率">
+        <div class="heading">
+          <h2>心率趨勢</h2>
+          <div class="legend"><span>原始值</span><span>平滑心率</span></div>
+        </div>
+        <div class="plot">
+          <canvas id="trace" aria-label="原始及平滑心率曲線"></canvas>
+          <span id="waiting">等待心率訊號</span>
+        </div>
+        <div class="axis"><span>−30 s</span><span>−20 s</span><span>−10 s</span><span>現在</span></div>
+      </section>
+      <footer>
+        <span id="hint">在手錶上按 Start，並讓 iPhone 的 HeartCast 保持在前景。</span>
+        <span class="stats">有效讀數 <b id="count">0</b> <i></i> 上次接收 <b id="age">—</b></span>
+      </footer>
+    </main>
+  </body>
+</html>
