@@ -45,7 +45,7 @@ export function brushedAir(ctx, out, noise = noiseBuffer(ctx)) {
     brush.frequency.exponentialRampToValueAtTime(1150, t + .23)
     const level = ctx.createGain()
     level.gain.setValueAtTime(0, t)
-    level.gain.linearRampToValueAtTime(.025, t + .034)
+    level.gain.linearRampToValueAtTime(.0445, t + .034)
     level.gain.exponentialRampToValueAtTime(.00001, t + .32)
     source.connect(brush).connect(level).connect(out)
     source.start(t, .28, .33)

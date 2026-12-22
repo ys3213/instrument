@@ -1,29 +1,25 @@
-import { styles } from './arrangements.js'
+import { compose, fingerprint, styles } from './arrangements.js'
 import { sense } from './scene.js'
 
 const el = id => document.getElementById(id)
 const percent = n => Math.round(n * 100) + '%'
 const colorNames = ['紅','橙','黃','黃綠','綠','青綠','青','天藍','藍','紫','洋紅','桃紅']
-const effects = ['filter','drive','delay','reverb','shimmer','stutter']
+const effects = ['filter','drive','delay','reverb','shimmer','riser']
 
 export function setPanel(getInstrument) {
-  let manual, scene, chosen, current
-  let decision = '自動'
-  let lastSuggestion, hasInput
-  const buttons = {}
+  let chosen, current, state
   const meters = {}
+  const choice = el('styles')
   for (const [id, style] of Object.entries(styles)) {
-    const button = document.createElement('button')
-    button.textContent = style.name
-    button.onclick = () => {
-      manual = id
-      decision = '手選'
-      getInstrument()?.select(id)
-      show(id)
-    }
-    buttons[id] = button
-    el('styles').append(button)
+    choice.add(new Option(style.name, id))
   }
+  function generate(forced) {
+    const engine = getInstrument()
+    chosen = compose(state, forced, engine?.song ?? chosen)
+    engine?.select(chosen)
+    show()
+  }
+  choice.onchange = () => generate(choice.value || undefined)
 
   for (const fx of effects) {
     const row = document.createElement('div')
@@ -33,34 +29,30 @@ export function setPanel(getInstrument) {
     meters[fx] = { bar: row.querySelector('i'), text: row.querySelector('output') }
   }
 
-  function show(name) {
+  function show() {
     const engine = getInstrument()
-    const id = engine?.style ?? name
-    if (!id) return
-    if (id !== current) {
-      current = id
-      const style = styles[id]
-      el('styleName').textContent = style.name
-      el('mode').textContent = style.mode
-      el('chords').replaceChildren(...style.changes.map(chord => {
+    const song = engine?.song ?? chosen
+    if (current !== song) {
+      current = song
+      el('chords').replaceChildren(...(song?.changes ?? []).map(chord => {
         const label = document.createElement('span')
         label.textContent = chord
         return label
       }))
     }
-    for (const key in buttons) buttons[key].ariaPressed = String(key === id)
+    el('styleName').textContent = song ? fingerprint(song, engine?.clock.bpm) : '等待感應'
+    el('mode').textContent = song ? '第 ' + song.cycle + ' 輪' : ''
     Array.from(el('chords').children).forEach((label, i) => label.toggleAttribute('data-on', i === engine?.chordIndex))
-    const suggestion = hasInput && lastSuggestion !== id ? '  ／  此刻推薦 ' + styles[lastSuggestion].name : ''
-    el('match').textContent = engine?.pending ? '下小節 → ' + styles[engine.pending].name :
-      decision + ' · ' + styles[id].name + suggestion
+    const instruments = { grand: '鋼琴', ep: '電鋼琴', harp: '豎琴' }
+    el('match').textContent = engine?.pending ? '下小節 → ' + engine.pending.name :
+      song ? instruments[song.keys] + ' × ' + instruments[song.lead] + '  ·  ' + song.progression : '自動作曲'
   }
 
   function update(heart, body, image) {
-    scene = image
-    const result = sense(heart, body, scene)
-    hasInput = heart.hr != null || body.motionEnergy != null || scene.ambientLight != null
-    lastSuggestion = result.name
-    el('mood').textContent = result.label
+    const scene = image
+    state = sense(heart, body, scene)
+    getInstrument()?.updateState(state)
+    el('mood').textContent = state.label
     const trend = heart.hrDelta == null ? '' : heart.hrDelta > .08 ? ' ↑' : heart.hrDelta < -.08 ? ' ↓' : ' →'
     el('heartSense').textContent = heart.hr ? Math.round(heart.hr) + ' BPM' + trend : '心率待測'
     const hue = scene.wardrobeHue
@@ -71,7 +63,7 @@ export function setPanel(getInstrument) {
     el('light').textContent = scene.ambientLight == null ? '光線待測' : warmth + '光 ' + percent(scene.ambientLight)
     el('move').textContent = body.motionEnergy == null ? '動作待測' : '動作 ' + percent(body.motionEnergy)
     const engine = getInstrument()
-    show(manual ?? chosen ?? result.name)
+    show()
     const fx = engine?.fx
     for (const key of effects) {
       const value = fx?.[key]
@@ -82,25 +74,21 @@ export function setPanel(getInstrument) {
 
   return {
     update,
-    lock(value) {
-      for (const button of Object.values(buttons)) button.disabled = value
-    },
+    lock(value) { choice.disabled = value },
     begin(heart, body, image) {
-      chosen = manual ?? sense(heart, body, image).name
+      state = sense(heart, body, image)
+      chosen ??= compose(state)
       return chosen
     },
     resense(heart, body, image) {
-      const engine = getInstrument()
-      chosen = sense(heart, body, image, engine?.style ?? manual ?? chosen ?? lastSuggestion).name
-      manual = undefined
-      decision = '重新感應'
-      engine?.select(chosen)
-      show(chosen)
+      state = sense(heart, body, image)
+      choice.value = ''
+      generate()
     },
     reset() {
       this.lock(false)
-      manual = chosen = undefined
-      decision = '自動'
+      choice.value = ''
+      chosen = undefined
     },
   }
 }

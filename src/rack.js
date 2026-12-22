@@ -9,7 +9,7 @@ export function fxTargets(style, motion, breath, near, heat) {
   const dark = style === 'nocturne'
   const distant = 1 - near
   return {
-    filter: clamp(.13 + .41 * breath + .27 * motion + .12 * near + .07 * heat - (dark ? .1 : 0)),
+    filter: clamp(.13 + .41 * breath + .27 * motion + .12 * near + .07 * heat + (dark ? .083 : .035)),
     drive: .025 + .185 * heat + (style === 'voltage' ? .115 : 0),
     chorus: (drift ? .45 : .085) + motion * .19,
     tremolo: .05 + breath * .22,
@@ -54,20 +54,18 @@ export function createRack(ctx, output, volume) {
   dry.connect(pump)
   wet.connect(pump)
 
-  // 緩衝區平常持續錄下混音。過門時凍結前一格，再循環三次。
-  const mix = gain(1), direct = gain(1), record = gain(1)
-  const loop = ctx.createDelay(1)
-  const feedback = gain(0), repeat = gain(0)
+  // 保留鼓與低音，把和聲的高頻上掃送進另一條左右延遲。
+  const mix = gain(1), send = gain(0)
   const sweep = ctx.createBiquadFilter()
-  sweep.frequency.value = 18500
-  sweep.Q.value = 1.5
+  sweep.type = 'highpass'
+  sweep.frequency.value = 280
+  const tail = new PingPongDelay({ context, delayTime: .375, feedback: .34, wet: 1 })
   pump.connect(mix)
   drums.connect(mix)
   bass.connect(mix)
-  mix.connect(direct).connect(sweep)
-  mix.connect(record).connect(loop)
-  loop.connect(feedback).connect(loop)
-  loop.connect(repeat).connect(sweep)
+  music.connect(sweep).connect(send)
+  connect(send, tail)
+  tail.connect(mix)
   const eq = new EQ3({ context, low: .6, mid: -.8, high: -.6, lowFrequency: 190, highFrequency: 3900 })
   const compressor = new Compressor({ context, threshold: -16, ratio: 2.5, attack: .018, release: .19, knee: 12 })
   const limiter = new Limiter({ context, threshold: -3 })
@@ -77,7 +75,7 @@ export function createRack(ctx, output, volume) {
   const analyser = ctx.createAnalyser()
   analyser.fftSize = 1024
   analyser.smoothingTimeConstant = .48
-  connect(sweep, eq)
+  connect(mix, eq)
   eq.chain(compressor, limiter, ceiling)
   ceiling.connect(level).connect(fade).connect(analyser).connect(output)
   const started = ctx.currentTime
@@ -100,44 +98,44 @@ export function createRack(ctx, output, volume) {
     }
     if (Math.abs(bpm - lastBpm) > .35) {
       delay.delayTime.setTargetAtTime(45 / bpm, t, .18)
+      tail.delayTime.setTargetAtTime(45 / bpm, t, .18)
       tremolo.frequency.setTargetAtTime(bpm / 60, t, .1)
       lastBpm = bpm
     }
   }
 
   function duck(t, beat, style) {
-    const depth = { euphoria: .68, voltage: .54, kinetic: .38, drift: .24, nocturne: .16 }[style]
+    const depth = { euphoria: .68, voltage: .54, kinetic: .38, drift: .24, nocturne: .27, deep: .48 }[style]
     pump.gain.setValueAtTime(1, t)
     pump.gain.linearRampToValueAtTime(1 - depth, t + .011)
     pump.gain.exponentialRampToValueAtTime(1, t + beat * .68)
   }
 
   function fill(t, slice) {
-    if (t < fillEnd) return
+    if (t < fillEnd) return false
     fillStart = t
-    fillEnd = t + 3 * slice
-    loop.delayTime.setValueAtTime(slice, t)
-    for (const [node, normal, value] of [[direct,1,.28],[record,1,0],[feedback,0,.91],[repeat,0,.92]]) {
-      node.gain.setValueAtTime(normal, t)
-      node.gain.linearRampToValueAtTime(value, t + .006)
-      node.gain.setValueAtTime(value, fillEnd - .018)
-      node.gain.linearRampToValueAtTime(normal, fillEnd)
-    }
-    sweep.frequency.setValueAtTime(18500, t)
-    sweep.frequency.exponentialRampToValueAtTime(780, t + slice * 1.6)
-    sweep.frequency.exponentialRampToValueAtTime(18500, fillEnd)
+    fillEnd = t + 6 * slice
+    send.gain.setValueAtTime(0, t)
+    send.gain.linearRampToValueAtTime(.54, t + 2.6 * slice)
+    send.gain.linearRampToValueAtTime(0, fillEnd)
+    sweep.frequency.setValueAtTime(210, t)
+    sweep.frequency.exponentialRampToValueAtTime(3400, fillEnd)
+    filter.detune.setValueAtTime(0, t)
+    filter.detune.linearRampToValueAtTime(1050, t + 3.2 * slice)
+    filter.detune.linearRampToValueAtTime(0, fillEnd)
+    return true
   }
 
   return {
     music, bass, drums, analyser, adjust, duck, fill,
-    state: () => ({ ...targets, stutter: ctx.currentTime >= fillStart && ctx.currentTime < fillEnd ? 1 : 0 }),
+    state: () => ({ ...targets, riser: ctx.currentTime >= fillStart && ctx.currentTime < fillEnd ? 1 - (ctx.currentTime - fillStart) / (fillEnd - fillStart) : 0 }),
     volume: value => level.gain.setTargetAtTime(clamp(value), ctx.currentTime, .015),
     fadeOut() {
       fade.gain.cancelAndHoldAtTime(ctx.currentTime)
       fade.gain.linearRampToValueAtTime(0, ctx.currentTime + 4)
     },
     dispose() {
-      for (const unit of [chorus, tremolo, delay, octave, drive, eq, compressor, limiter]) unit.dispose()
+      for (const unit of [chorus, tremolo, delay, tail, octave, drive, eq, compressor, limiter]) unit.dispose()
       context.dispose()
     },
   }

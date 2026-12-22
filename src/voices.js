@@ -101,7 +101,7 @@ export function createVoices(ctx, rack, samples) {
       const layered = voice === 'arp' && samples.play('harp', note + octave, t, duration, gain * .92, 4600)
       analog(ctx, rack.music, voice, note + octave, t, duration, layered ? gain * .56 : gain, width)
     } else {
-      const tone = style === 'nocturne' ? 2950 : style === 'voltage' ? 2100 : 6300
+      const tone = style === 'nocturne' ? 5800 : style === 'voltage' ? 2100 : 6300
       if (!samples.play(voice, note, t, duration, gain, tone)) {
         analog(ctx, rack.music, voice, note, t, duration, gain * .83, width)
       }

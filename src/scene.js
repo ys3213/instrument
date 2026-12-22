@@ -44,35 +44,13 @@ export function sceneColors(pixels, w, h, pose, previous) {
   return { color, ambient, wardrobeHue, wardrobeSaturation, ambientLight, warmth }
 }
 
-// 對每個曲風指定四項偏好，依相似度選曲。缺少的輸入不參與評分。
-// 依序為心率張力、動作能量、環境亮度、光線冷暖、衣著色相及飽和度。
-const profiles = {
-  nocturne: [.14, .09, .28, .22, 32, .14],
-  euphoria: [.61, .59, .83, .4, 50, .65],
-  kinetic: [.42, .73, .56, .1, 145, .5],
-  voltage: [.94, .88, .26, -.25, 350, .72],
-  drift: [.22, .14, .58, -.44, 213, .32],
-}
-
-export function sense(heart, body, scene = {}, exclude = null, random = Math.random) {
+export function sense(heart, body, scene = {}) {
   const stress = heart.hr == null ? null : clamp((heart.hr - 58) / 78 +
     .22 * (heart.hrDelta ?? 0) + (heart.hrOffset ?? 0) / 100)
   const motion = body.motionEnergy
   const { wardrobeHue: hue, wardrobeSaturation: sat, ambientLight: light, warmth } = scene
-  const ranking = Object.entries(profiles).map(([name, [s, m, l, w, h, a]]) => {
-    const costs = [
-      stress == null ? 0 : 1.25 * Math.abs(stress - s),
-      motion == null ? 0 : 1.2 * Math.abs(motion - m),
-      light == null ? 0 : .55 * Math.abs(light - l) + .24 * Math.abs(warmth - w),
-      sat == null ? 0 : .34 * Math.abs(sat - a) +
-        (hue == null ? 0 : .46 * sat * (1 - Math.cos((hue - h) * Math.PI / 180))),
-    ]
-    return { name, cost: costs.reduce((sum, x) => sum + x, 0) }
-  }).filter(item => item.name !== exclude).sort((a,b) => a.cost - b.cost)
-  // 重新感應避開目前曲風，相近的候選才加入少量隨機性。
-  const pick = exclude && ranking[1].cost - ranking[0].cost < .22 && random() < .35 ? 1 : 0
   const shade = light == null ? '' : warmth > .15 ? '暖光' : warmth < -.15 ? '冷光' : light < .35 ? '暗場' : '柔光'
   const mood = stress > .72 ? '高張力' : motion > .5 ? '律動' : motion > .19 ? '流動' :
     stress == null && motion == null ? '自由試奏' : '沉靜'
-  return { name: ranking[pick].name, label: shade + mood, ranking }
+  return { stress, motion, light, warmth, hue, sat, label: shade + mood }
 }

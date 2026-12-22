@@ -144,10 +144,6 @@ footer { padding: 14px 0 }
 .now { gap: 13px; flex: 1 }
 .now h2 { font-size: clamp(26px, 2.55vw, 37px); font-weight: 550; letter-spacing: -.055em }
 #mode { font-size: 13px; color: var(--gray) }
-#styles { gap: 3px; background: #f2f3f3; padding: 3px; border-radius: 22px }
-#styles button { padding: 0 15px; font-size: 13px; height: 32px; color: #535557; border-color: transparent; background: transparent }
-#styles button[aria-pressed=true] { background: white; color: #171818; box-shadow: 0 1px 4px #0002 }
-#styles button:hover { color: #171818; background: #fff9 }
 #resense, #fill { font-size: 13px; height: 37px; background: white; border-color: #d3d4d5; color: #171818; padding-inline: 15px }
 #resense:hover, #fill:enabled:hover { background: #f2f3f3 }
 .sensed { gap: 9px 20px; color: var(--gray); font-size: 13px; margin: 12px 0 22px; flex-wrap: wrap }
@@ -168,7 +164,6 @@ footer { padding: 14px 0 }
 #play { white-space: nowrap }
 .clock { min-width: 138px }
 @media (max-width: 1130px) {
-  #styles button { padding-inline: 10px }
   .now { flex-direction: column; align-items: start; gap: 2px }
   #rack { gap: 12px }
   .mix { gap: 14px }
@@ -176,8 +171,6 @@ footer { padding: 14px 0 }
 }
 @media (max-width: 960px) {
   .mix, .selector { flex-wrap: wrap }
-  #styles { order: 3; width: 100% }
-  #styles button { flex: 1; justify-content: center }
   #rack { min-width: 100%; order: 3 }
   .now { flex-direction: row; align-items: center; gap: 12px }
   .sensed { margin-bottom: 15px }
@@ -187,9 +180,6 @@ footer { padding: 14px 0 }
   .transport { flex-wrap: wrap }
 }
 @media (max-width: 670px) {
-  #styles { flex-wrap: wrap; background: white; padding: 0; border-radius: 0 }
-  #styles button { padding-inline: 5px; font-size: 12px; background: #f5f5f5 }
-  #styles button[aria-pressed=true] { color: white; background: #171818 }
   #rack { grid-template-columns: repeat(3, 1fr) }
   .sensed { gap: 7px 12px; font-size: 12px }
   #spectrum { display: block; width: 27% }
@@ -199,3 +189,7 @@ footer { padding: 14px 0 }
   .selector, .mix { gap: 12px }
   .now { flex-direction: column; align-items: start; gap: 2px }
 }
+
+#styles { display: block; border-radius: 20px; padding: 0 12px; height: 37px; border: 1px solid var(--rule); background: white; color: inherit; font-size: 13px }
+.now h2 { font-size: clamp(20px,2.15vw,32px) }
+@media (max-width: 740px) { .now { flex-basis: 100% } }
