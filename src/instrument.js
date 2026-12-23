@@ -1,6 +1,6 @@
-import { unit, lookAhead } from './audio-safety.js'
+import { unit, lookAhead, isolateAudio, restoreGain } from './audio-safety.js'
 import { sectionDue } from './sections.js'
-import { HeartbeatClock } from './heartbeat.js'
+import { PerformanceClock } from './heartbeat.js'
 import { compose, evolve, changeWorld, riseNotes, score, tempoFor, tensionFor } from './arrangements.js'
 import { createVoices } from './voices.js'
 import { loadSamples } from './samples.js'
@@ -13,7 +13,8 @@ export async function createInstrument(ctx, onBeat, volume = .6, first = compose
   keys.connect(rack.music)
   drums.connect(rack.drums)
   const voices = createVoices(ctx, rack, samples)
-  const clock = new HeartbeatClock()
+  const clock = new PerformanceClock()
+  const protect = isolateAudio()
   let song = first, pending = null, state = {}
   let body = {}
   let barStart = 0
@@ -39,7 +40,7 @@ export async function createInstrument(ctx, onBeat, volume = .6, first = compose
     const { t, slice, chord, step } = grid
     if (queuedFill) {
       queuedFill=false
-      if (rack.fill(t,slice)) run={ count:0, last:59 }
+      if (protect("fill", () => rack.fill(t,slice))) run={ count:0, last:59 }
     }
     if (!run) return
     const pair=riseNotes(chord,run.last).slice(0,2)
@@ -70,17 +71,20 @@ export async function createInstrument(ctx, onBeat, volume = .6, first = compose
     if (input.blink) voices.blink()
   }
 
-  function playStep(t, tick) {
-    if (tick % 2) return
-    const step = tick / 2 % 16
-    const bar = Math.floor(tick / 32)
+  function playStep(t, index, reset) {
+    if (reset) {
+      grids.length = 0
+      run = null
+      upcoming = null
+    }
+    const step = index % 16
+    const bar = Math.floor(index / 16)
     playing()
     if (step === 0 && pending) {
       song = pending
       pending = null
       barStart = bar
       lastChange = t
-      lastFX = -Infinity
     }
     const phraseBar = (bar - barStart) % 8
     if (step === 0) {
@@ -99,8 +103,8 @@ export async function createInstrument(ctx, onBeat, volume = .6, first = compose
     const slice = 15 / clock.bpm
     position = (bar - barStart) % 4
     if (step % 4 === 0) {
-      rack.duck(t, 4 * slice, id)
-      onBeat(t, true)
+      protect('duck', () => rack.duck(t, 4 * slice, id))
+      protect('beat', () => onBeat(t, true))
     }
     const grid={ t,slice,chord:song.chords[position],step,style:id }
     while (grids.length && grids[0].t <= ctx.currentTime) grids.shift()
@@ -135,6 +139,9 @@ export async function createInstrument(ctx, onBeat, volume = .6, first = compose
     if (Number.isFinite(heart.hr) && heart.hr>0 && !heart.simulated) lastHeart = heart.hr
     const target = tempoFor(heart.hr ?? lastHeart, ratio, song.bpm)
     const bpm = clock.bpm == null ? target : clock.bpm + .065 * (target - clock.bpm)
+    clock.advance(now, bpm, (time,index,reset) => {
+      protect('step', () => playStep(time,index,reset))
+    }, lookAhead)
     if (now - lastFX >= .042) {
       lastFX = now
       heat += .1 * (tensionFor(heart) - heat)
@@ -142,9 +149,8 @@ export async function createInstrument(ctx, onBeat, volume = .6, first = compose
       motion += (activity > motion ? .46 : .095) * (activity - motion)
       const breath = unit(body.breathPhase,.5)
       voices.breathe(breath)
-      rack.adjust(fxTargets(song.id, motion, breath, body.proximity ?? .5, heat, song.world), bpm)
+      protect('fx', () => rack.adjust(fxTargets(song.id, motion, breath, body.proximity ?? .5, heat, song.world), bpm))
     }
-    clock.advance(now, bpm, playStep, lookAhead)
   }
 
   return {
@@ -160,7 +166,14 @@ export async function createInstrument(ctx, onBeat, volume = .6, first = compose
     get fx() { return rack.state() },
     get hasHeart() { return lastHeart != null },
     missing: samples.missing,
+    // 切換只更新單一待播快照。連續選擇以最後一次為準，下一小節套用。
     select(next) { if (!ending) pending = next },
+    watch() {
+      if (ending || ctx.state !== 'running') return
+      restoreGain(keys,1,ctx.currentTime)
+      restoreGain(drums,1,ctx.currentTime)
+      rack.watch()
+    },
     fadeOut() {
       ending = true
       queuedFill = false

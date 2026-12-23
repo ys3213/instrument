@@ -1,4 +1,4 @@
-import { unit, bounded, lookAhead, exponential } from './audio-safety.js'
+import { unit, bounded, lookAhead, exponential, restoreGain } from './audio-safety.js'
 import { springImpulse } from './resonance.js'
 import { Context, OfflineContext, connect, Chorus, Tremolo, Distortion, EQ3,
   PingPongDelay, PitchShift, Compressor, Limiter } from 'tone'
@@ -103,7 +103,9 @@ export function createRack(ctx, output, volume) {
   const eq = new EQ3({ context, low: .6, mid: -.8, high: -.6, lowFrequency: 190, highFrequency: 3900 })
   const compressor = new Compressor({ context, threshold: -16, ratio: 2.5, attack: .018, release: .19, knee: 12 })
   const limiter = new Limiter({ context, threshold: -3 })
-  const level = gain(unit(volume,.6)), fade = gain(0)
+  let requestedVolume = unit(volume,.6)
+  let fading = false
+  const level = gain(requestedVolume), fade = gain(0)
   const ceiling = ctx.createWaveShaper()
   ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) => .92 * Math.tanh((i - 1024) / 910))
   const analyser = ctx.createAnalyser()
@@ -127,6 +129,9 @@ export function createRack(ctx, output, volume) {
       fx[key] = unit(input[key], targets[key] ?? .25)
     }
     fx.reverb = bounded(fx.reverb,.05,.48,.25)
+    // 固定的感測值不必每 50 ms 疊一整批相同的自動化事件。
+    const changed = Object.keys(fx).some(key => Math.abs(fx[key]-(targets[key] ?? -1))>.0005)
+    if (!changed && Math.abs(bpm-lastBpm)<=.35) return
     const t = ctx.currentTime
     targets = fx
     filter.frequency.setTargetAtTime(Math.min(ctx.sampleRate*.48, 900 + 19100 * fx.filter ** 1.8), t, .07)
@@ -180,8 +185,28 @@ export function createRack(ctx, output, volume) {
   return {
     music, bass, drums, accent, spring, analyser, adjust, duck, fill,
     state: () => ({ ...targets, riser: ctx.currentTime >= fillStart && ctx.currentTime < fillEnd ? 1 - (ctx.currentTime - fillStart) / (fillEnd - fillStart) : 0 }),
-    volume: value => level.gain.setTargetAtTime(unit(value, .6), ctx.currentTime, .015),
+    volume(value) {
+      requestedVolume = unit(value,requestedVolume)
+      level.gain.setTargetAtTime(requestedVolume, ctx.currentTime, .015)
+    },
+    watch() {
+      const now = ctx.currentTime
+      if (fading || now < started+.30) return
+      for (const bus of [music,bass,drums,pump,mix,spring,fade]) restoreGain(bus,1,now)
+      restoreGain(level,requestedVolume,now)
+      restoreGain(springReturn,.29,now)
+      const {close=.5,reverb=.25,shimmer=0} = targets
+      const norm = Math.hypot(1-reverb,reverb)
+      restoreGain(dry,(1-reverb)/norm,now)
+      restoreGain(wet,reverb/norm,now)
+      restoreGain(wide,1-.58*close,now)
+      restoreGain(mono,.58*close,now)
+      restoreGain(small,Math.sin(close*Math.PI/2),now)
+      restoreGain(large,close===1 ? 0 : Math.cos(close*Math.PI/2),now)
+      restoreGain(shine,shimmer,now)
+    },
     fadeOut() {
+      fading = true
       fade.gain.cancelAndHoldAtTime(ctx.currentTime)
       fade.gain.linearRampToValueAtTime(0, ctx.currentTime + 4)
     },

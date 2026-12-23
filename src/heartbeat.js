@@ -27,3 +27,29 @@ export class HeartbeatClock {
     this.cursor = end
   }
 }
+
+// 演奏只需要十六分音符。獨立心率測試頁仍用上方細分時鐘。
+export class PerformanceClock {
+  nextGrid = NaN
+  step = 0
+  bpm = null
+
+  advance(now, bpm, emit, ahead) {
+    if (!Number.isFinite(now)) return
+    if (Number.isFinite(bpm)) this.bpm = Math.max(72, Math.min(136, bpm))
+    if (!this.bpm) this.bpm = 100
+    const interval = 15 / this.bpm
+    const reset = !Number.isFinite(this.nextGrid) ||
+      this.nextGrid < now - .15 || this.nextGrid > now + 2
+    if (reset) this.nextGrid = now + .04
+    // 短暫落後只補最近的一格，不把舊音符堆在同一個時間。
+    if (this.nextGrid < now) this.nextGrid = now + .005
+    for (let count=0; count<2 && this.nextGrid < now+ahead; count++) {
+      const time = this.nextGrid
+      const step = this.step++
+      // 先推進，再發聲。任何播放例外都不會讓同一格重播。
+      this.nextGrid += interval
+      emit(time, step, reset && count===0)
+    }
+  }
+}

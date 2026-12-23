@@ -1,4 +1,4 @@
-import { unit, bounded, exponential } from './audio-safety.js'
+import { unit, bounded, exponential, isolateAudio } from './audio-safety.js'
 import { modal, vowel } from './resonance.js'
 import { noiseBuffer, brushedAir } from './air.js'
 
@@ -149,5 +149,10 @@ export function createVoices(ctx, rack, samples) {
     level.gain.setTargetAtTime(.019 * phase ** 2, ctx.currentTime, .08)
     band.frequency.setTargetAtTime(1200 + 3200 * phase, ctx.currentTime, .08)
   }
-  return { play, breathe, blink }
+  const protect = isolateAudio()
+  return {
+    play: (event, ...args) => protect(event.voice, () => play(event, ...args)),
+    breathe: phase => protect('breath', () => breathe(phase)),
+    blink: () => protect('blink', blink),
+  }
 }

@@ -43,6 +43,17 @@ export async function loadSamples(ctx, music, drums) {
     })
     try {
       await sampler.ready
+      // 反轉顆粒只有電鋼琴使用。開聲前完成，切換配器時只讀記憶體。
+      if (bank === 'ep') {
+        for (const buffer of Object.values(buffers)) {
+          const copy=ctx.createBuffer(buffer.numberOfChannels,buffer.length,buffer.sampleRate)
+          for (let ch=0;ch<buffer.numberOfChannels;ch++) {
+            buffer.copyFromChannel(copy.getChannelData(ch),ch)
+            copy.getChannelData(ch).reverse()
+          }
+          reversed.set(buffer,copy)
+        }
+      }
       parts[bank] = { sampler, buffers }
     } catch {
       missing.push(bank)
@@ -64,12 +75,8 @@ export async function loadSamples(ctx, music, drums) {
       if (Math.abs(closest - pitch) > 5) return false
       const source = ctx.createBufferSource()
       const buffer = harp.buffers[closest]
-      if (reverse && !reversed.has(buffer)) {
-        const copy=ctx.createBuffer(buffer.numberOfChannels,buffer.length,buffer.sampleRate)
-        for(let ch=0;ch<buffer.numberOfChannels;ch++) copy.getChannelData(ch).set(buffer.getChannelData(ch).slice().reverse())
-        reversed.set(buffer,copy)
-      }
       source.buffer = reverse ? reversed.get(buffer) : buffer
+      if (!source.buffer) return false
       source.playbackRate.value = 2 ** ((pitch - closest) / 12)
       const level = ctx.createGain()
       const pan = ctx.createStereoPanner()

@@ -167,7 +167,8 @@ el('blink').onchange = () => {
 
 // 只有明確按下音訊按鈕才啟用 AudioContext。
 async function prepareSound() {
-  if (!audio) audio = new AudioContext({ latencyHint: 'interactive' })
+  // 讓輸出端有約 64 ms 緩衝，避免切換音色時用最小硬體緩衝搶算音訊。
+  if (!audio) audio = new AudioContext({ latencyHint: .064 })
   await audio.resume()
 }
 
@@ -259,20 +260,26 @@ async function watchAudio() {
     alertAudio('音訊已關閉，請按「重置音訊」。')
     return
   }
-  if (ctx.state === 'running') return
+  if (ctx.state === 'running') {
+    instrument.watch()
+    return
+  }
   alertAudio('音訊暫停，正在恢復。若持續無聲，請按「重置音訊」。')
   if (recovering === ctx) return
   recovering = ctx
   try {
     await ctx.resume()
-    if (audio === ctx && ctx.state === 'running') el('audioNotice').hidden = true
+    if (audio === ctx && ctx.state === 'running' && instrument && !fading) {
+      instrument.watch()
+      el('audioNotice').hidden = true
+    }
   } catch {
     if (audio === ctx) alertAudio('瀏覽器未允許自動恢復，請按「重置音訊」。')
   } finally {
     if (recovering === ctx) recovering = null
   }
 }
-setInterval(watchAudio, 1000)
+setInterval(watchAudio, 500)
 
 function schedule() {
   if (!instrument || audio.state !== 'running') return
